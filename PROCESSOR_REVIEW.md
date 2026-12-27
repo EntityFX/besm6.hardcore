@@ -4,6 +4,12 @@
 **Объект:** `src/Besm6.` — `Cpu/`, `Execution/`, `Arithmetic/`, процессорные контракты `Architecture/`  
 **Ограничения:** минимальный эмулятор без внешних зависимостей; поведение (команды, АЛУ, watchpoints E67, гостевые часы, toolchain/MONSYS) сохранено бит-в-бит.
 
+> **Примечание об актуальности.** Числа строк/файлов ниже — на дату ревью (см. актуальный подсчёт
+> в `src/Besm6.**/*.cs`). После ревью таблица `Besm6Timing` приведена к эталонной
+> legacy-таблице `Besm6.Runtime.Profiling.Besm6Timing` (100 нс/такт, вход экстракода 700 нс), поэтому
+> текущий прогон `dhrystone-dmips.dub --guest-clock` даёт `GUEST CPU SECONDS: 1.5400` и
+> `GUEST DMIPS: 1.847896` (модельные значения, совпадающие с эталонным CLI).
+
 ---
 
 ## 1. Краткий вердикт
@@ -106,7 +112,7 @@
 ### Инкапсуляция, связность, сцепление, тестируемость
 - Состояние скрыто за `internal ProcessorState`; публичные контракты (`Processor`, `IAlu`, `IRegisters`, `IRegisterOps`, `IMemory`, `InstructionCodec`, `Word48`) не ломались; новые члены (`InstructionCodec.SelectHalf`, `Constants.*`) — аддитивны.
 - Сцепление `Execution → Cpu/Architecture` предсказуемо; `Arithmetic` использует `Cpu.ProcessorException` — общий тип ошибки, признано приемлемым для компактного проекта.
-- Тестируемость: проект остаётся CLI-ориентированным без тест-проекта в ``; при этом швы для юнит-тестов сохранены/упрощены (чистый `DebugWatch`, один `OpcodeFamilies.Of`, `InstructionCodec.SelectHalf`, `ExecutionFrame.SetEffectiveAddress`). Временным harness-ом вне репозитория проверены сценарии E67 (fetch/read/write watchpoint, fallback `xfer==0`, неверный режим), после проверки временные файлы удалены.
+- Тестируемость: проект остаётся CLI-ориентированным без тест-проекта в репозитории; при этом швы для юнит-тестов сохранены/упрощены (чистый `DebugWatch`, один `OpcodeFamilies.Of`, `InstructionCodec.SelectHalf`, `ExecutionFrame.SetEffectiveAddress`). Временным harness-ом вне репозитория проверены сценарии E67 (fetch/read/write watchpoint, fallback `xfer==0`, неверный режим), после проверки временные файлы удалены.
 
 ---
 
@@ -169,7 +175,7 @@
 | Toolchain `examples/bemsh.dub` | exit 0 |
 | `examples/dhrystone.dub` | exit 0, содержит `TR1LOC` |
 | `examples/dhrystone-forex.dub` | exit 0, `ALL 18 CONTROL VALUES MATCH THE DHRYSTONE 2.1 SPEC` |
-| `examples/dhrystone-dmips.dub --guest-clock --limit 200000000` | exit 0, `ALL 18 CONTROL VALUES MATCH…`, `GUEST CPU SECONDS: 1.6800`, `GUEST DMIPS: 1.693905` |
+| `examples/dhrystone-dmips.dub --guest-clock --limit 200000000` | exit 0, `ALL 18 CONTROL VALUES MATCH…`, после выравнивания таблицы с legacy-эталоном: `GUEST CPU SECONDS: 1.5400`, `GUEST DMIPS: 1.847896` (на дату ревью было `1.6800` / `1.693905`) |
 | `examples/dhrystone-dmips.dub --limit 200000000` (без флага) | exit 0, `ALL 18 CONTROL VALUES MATCH…`, `DMIPS UNAVAILABLE: ENABLE --GUEST-CLOCK OR RUN LONGER` |
 | `tests/Besm6.Integration.Tests/raw/hello.dub` | exit 0, `HI` |
 | `tests/Besm6.Integration.Tests/raw/hello-assem.dub` | exit 0 |

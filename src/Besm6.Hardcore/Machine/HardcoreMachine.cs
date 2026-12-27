@@ -1,54 +1,79 @@
 using Besm6.Hardcore.Architecture;
 using Besm6.Hardcore.Cpu;
-using Besm6.Hardcore.Extracodes;
-using Besm6.Hardcore.Loading;
+using Besm6.Hardcore.Devices;
 using Besm6.Hardcore.Memory;
 using Besm6.Hardcore.Timing;
 
 namespace Besm6.Hardcore.Machine;
 
 /// <summary>
-/// Корень композиции машины: процессор, плоская память, наносекундный календарь
-/// и hosted-экстракоды. Владелец аппаратного исполнительного цикла.
+/// Корень композиции машины: процессор, память, наносекундный календарь и
+/// контроллер устройств. Штатный режим — supervisor-машина OS Dubna с 128K
+/// памяти; экстракоды обрабатывает гостевая ОС через supervisor-векторы.
 /// </summary>
 public sealed class HardcoreMachine
 {
     public Processor Cpu { get; }
-    public MappedMemory Memory { get; }
+    /// <summary>Адресное пространство машины.</summary>
+    public IMemory AddressSpace { get; }
+    /// <summary>Память машины: 32K flat или 128K supervisor-режима.</summary>
+    public MappedMemory Memory => (MappedMemory)AddressSpace;
     public HardwareTimeline Timeline { get; }
-    public ExtracodeHandler Extracodes { get; }
-    public TapeMountService Tapes { get; }
     public bool Halted { get; private set; }
     public long InstructionsExecuted { get; private set; }
 
-    /// <summary>Гостевые часы CTIME/STIME: модельное время квантуется до 20 мс.</summary>
-    public bool GuestClockEnabled { get; set; }
+    /// <summary>Контроллер устройств supervisor-режима.</summary>
+    public SupervisorIoController? NativeIo { get; }
 
-    public HardcoreMachine(Action<string>? output = null, Func<string, string>? input = null, string? tapesDir = null)
+    public ProcessorProfile Profile { get; }
+
+    public HardcoreMachine(ProcessorProfile profile = ProcessorProfile.Supervisor, IMemory? memory = null)
     {
-        Memory = new MappedMemory();
-        Cpu = new Processor(Memory);
+        if (!Enum.IsDefined(profile))
+            throw new ArgumentOutOfRangeException(nameof(profile));
+        Profile = profile;
+        if (profile == ProcessorProfile.Supervisor)
+        {
+            if (memory is null) AddressSpace = new MappedMemory(128 * 1024);
+            else if (memory is MappedMemory) AddressSpace = memory;
+            else throw new ArgumentException("Supervisor profile requires MappedMemory.", nameof(memory));
+        }
+        else
+        {
+            AddressSpace = memory ?? new MappedMemory();
+            if (AddressSpace is not MappedMemory)
+                throw new ArgumentException("Machine memory must be MappedMemory.", nameof(memory));
+        }
+        Cpu = new Processor(AddressSpace, profile);
         Timeline = new HardwareTimeline();
-        Tapes = new TapeMountService(tapesDir);
-        var bindings = new HostedStorageBindings(
-            u => Tapes.GetDiskByUnit(u),
-            u => Tapes.GetDrumByUnit(u),
-            (tapeId, unit) => Tapes.MountTape(unit, tapeId),
-            (tapeId, unit, writePermit) => Tapes.MountTape(unit, tapeId, writePermit),
-            tapeId => Tapes.FindUnitForTapeId(tapeId),
-            mask => Tapes.ReleaseTapes(mask),
-            (disc, file, writeMode) => Tapes.FileSearch(disc, file, writeMode),
-            (unit, index, writeMode, fileOffset) => Tapes.FileMount(unit, index, writeMode, fileOffset),
-            (unit, zones) => Tapes.ScratchMount(unit, zones));
-        Extracodes = new ExtracodeHandler(
-            Cpu,
-            Memory,
-            output ?? (s => Console.Write(s)),
-            input ?? (p => { Console.Write(p); return Console.ReadLine() ?? ""; }),
-            bindings,
-            () => GuestClockEnabled ? (Timeline.Now.Nanoseconds / 20_000_000UL) * 0.02 : 0);
-        Cpu.ExtracodeDispatch = Extracodes.Handle;
+        if (Profile == ProcessorProfile.Supervisor && Cpu.Supervisor is { } supervisor)
+        {
+            NativeIo = new SupervisorIoController(Memory, Timeline);
+            supervisor.Io = NativeIo;
+            if (Environment.GetEnvironmentVariable("BESM6_TRACE_FAULTS") is not null)
+            {
+                if (long.TryParse(Environment.GetEnvironmentVariable("BESM6_TRACE_FROM"), out long from)) _traceFrom = from;
+                if (ulong.TryParse(Environment.GetEnvironmentVariable("BESM6_TRACE_RING"), System.Globalization.NumberStyles.HexNumber, null, out ulong ringSignal)) _ringSignal = ringSignal;
+                ((SupervisorControl)supervisor).InternalInterruptAccepted += (signal, returnWord, flags) =>
+                {
+                    Console.Error.WriteLine($"[iint] signal={signal:X} rw={returnWord:X} flags={flags:X} instrs={InstructionsExecuted} PC={Cpu.K:X}");
+                    if (_ringSignal is { } target && signal == target)
+                    {
+                        Console.Error.WriteLine($"[ring signal={signal:X}]");
+                        for (int n = 0; n < _ringCount; n++)
+                            Console.Error.WriteLine(_ring[(_ringNext - _ringCount + n + 4096) % 4096]);
+                    }
+                };
+            }
+        }
     }
+
+    /// <summary>
+    /// Машина нативного режима: supervisor CPU, 128K-память с припиской/панелью,
+    /// гостевые экстракоды (supervisor-векторы) и контроллер устройств.
+    /// </summary>
+    public static HardcoreMachine CreateNativeOs() =>
+        new(ProcessorProfile.Supervisor, new MappedMemory(128 * 1024));
 
     /// <summary>Сброс процессора с сохранением памяти, календаря и сервисов.</summary>
     public void Reset()
@@ -58,34 +83,132 @@ public sealed class HardcoreMachine
         Cpu.Reset();
     }
 
+    private long _traceFrom = long.MaxValue;
+    private ulong? _ringSignal;
+    private readonly string?[] _ring = new string?[4096];
+    private int _ringCount;
+    private int _ringNext;
+    private void AddRing(string entry)
+    {
+        _ring[_ringNext] = entry;
+        _ringNext = (_ringNext + 1) % 4096;
+        if (_ringCount < 4096) _ringCount++;
+    }
+
+    public void DumpTrace()
+    {
+        Console.Error.WriteLine("[ring dump]");
+        for (int n = 0; n < _ringCount; n++)
+            Console.Error.WriteLine(_ring[(_ringNext - _ringCount + n + 4096) % 4096]);
+    }
+
+    private const uint DispatcherIdleAddress = 0x920;
+    private const int DispatcherIdleCounter = 13;
+
+    /// <summary>
+    /// Распознавание двух idle-циклов OS Dubna (эталон set cpu idle=2): точный
+    /// диспетчерский VLM 04440(15) и обобщённый U1a/xta/arx/atx/aex цикл.
+    /// Нужно, чтобы вызвать check_initial_setup и прыгнуть к ближайшему событию.
+    /// </summary>
+    private bool TryGetNativeIdleTarget(out uint target, out ulong counter)
+    {
+        target = 0;
+        counter = 0;
+        if (NativeIo is null || Profile != ProcessorProfile.Supervisor || Cpu.Supervisor is not { } supervisor)
+            return false;
+        if (supervisor.Mode == SupervisorMode.Extracode && supervisor.ArithmeticStopBlocked &&
+            !Cpu.RightInstruction && !Cpu.CActive && Cpu.K == DispatcherIdleAddress)
+        {
+            target = DispatcherIdleAddress;
+            counter = Cpu.GetM(DispatcherIdleCounter);
+            return true;
+        }
+        if (Cpu.RightInstruction) return false;
+        uint pc = Cpu.K;
+        ulong word;
+        try { word = AddressSpace.Fetch(pc); } catch (Exception e) when (e is ProcessorException or MemoryProtectionException or MemoryControlException) { return false; }
+        DecodedInstruction branch = InstructionCodec.DecodeHalf((uint)(word >> 24));
+        if (branch.Opcode != Opcode.U1a) return false;
+        uint candidate = Constants.NormalizeAddress(branch.Address + Cpu.GetM(branch.Register & 0xF));
+        if (pc != Constants.NormalizeAddress(candidate + 2)) return false;
+        ulong w1, w2;
+        try
+        {
+            w1 = AddressSpace.Fetch(candidate);
+            w2 = AddressSpace.Fetch(Constants.NormalizeAddress(candidate + 1));
+        }
+        catch (Exception e) when (e is ProcessorException or MemoryProtectionException or MemoryControlException) { return false; }
+        DecodedInstruction a = InstructionCodec.DecodeHalf((uint)(w1 >> 24));
+        DecodedInstruction b = InstructionCodec.DecodeHalf((uint)w1);
+        DecodedInstruction c = InstructionCodec.DecodeHalf((uint)(w2 >> 24));
+        DecodedInstruction d = InstructionCodec.DecodeHalf((uint)w2);
+        if (a.Opcode != Opcode.Xta || b.Opcode != Opcode.Arx ||
+            c.Opcode != Opcode.Atx || d.Opcode != Opcode.Aex) return false;
+        if (b.Address != 0x1EF || a.Address != c.Address ||
+            (a.Register | b.Register | c.Register | d.Register) != 0) return false;
+        target = candidate;
+        return true;
+    }
+
     public RunResult Run(long instructionLimit = 0)
     {
         Halted = false;
         while (true)
         {
             if (instructionLimit > 0 && InstructionsExecuted >= instructionLimit)
-            {
-                Extracodes.FinishOutput();
                 return new(RunExitCode.LimitExceeded, InstructionsExecuted, Cpu.K);
-            }
 
+            uint stepK = Cpu.K;
+            bool stepRight = Cpu.RightInstruction;
+            uint stepM15 = Cpu.GetM(Constants.StackReg);
+            if (InstructionsExecuted >= _traceFrom)
+            {
+                string raw = "?";
+                string op = "?";
+                try
+                {
+                    ulong w = AddressSpace.Fetch(stepK);
+                    uint half = InstructionCodec.SelectHalf(w, stepRight);
+                    raw = half.ToString("X6");
+                    op = ((uint)InstructionCodec.DecodeHalf(half).Opcode).ToString("X2");
+                }
+                catch { }
+                AddRing($"{InstructionsExecuted} K={stepK:X} {(stepRight ? "R" : "L")} raw={raw} op={op} C={Cpu.C:X} Cact={(Cpu.CActive ? 1 : 0)} M2={Cpu.GetM(2):X} M15={stepM15:X} A={Cpu.A.Value:X12}");
+            }
             try
             {
-                Opcode op = Cpu.PeekOpcode();
-                ulong cost = Besm6Timing.CostNs(op);
+                // 1 инструкция = 1 функциональный тик эталонной модели
+                // (события устройств и таймеры привязаны к счётчику инструкций).
+                ulong cost = NativeIo is not null
+                    ? SupervisorIoController.FunctionalTickNs
+                    : Besm6Timing.CostNs(Cpu.PeekOpcode());
+                bool idleCandidate = TryGetNativeIdleTarget(out uint idleTarget, out ulong idleCounter);
                 bool stop = Cpu.Step();
                 InstructionsExecuted++;
-                Timeline.AdvanceTo(Timeline.Now + new HardwareDuration(cost));
+                bool idle = idleCandidate && !Cpu.RightInstruction && Cpu.K == idleTarget &&
+                    (idleTarget != DispatcherIdleAddress ||
+                     Cpu.GetM(DispatcherIdleCounter) == ((idleCounter + 1) & Constants.AddrMask));
+                if (idle && NativeIo is { } nativeIo)
+                {
+                    nativeIo.CheckInitialSetup();
+                    if (nativeIo.NextScheduledNanoseconds is ulong next &&
+                        next > Timeline.Now.Nanoseconds)
+                        Timeline.AdvanceTo(new HardwareInstant(next));
+                    else
+                        Timeline.AdvanceTo(Timeline.Now + new HardwareDuration(cost));
+                }
+                else
+                {
+                    Timeline.AdvanceTo(Timeline.Now + new HardwareDuration(cost));
+                }
                 if (stop)
                 {
                     Halted = true;
-                    Extracodes.FinishOutput();
                     return new(RunExitCode.Stopped, InstructionsExecuted, Cpu.K);
                 }
             }
             catch (ProcessorException ex)
             {
-                Extracodes.FinishOutput();
                 if (string.IsNullOrEmpty(ex.Message))
                 {
                     Halted = true;
@@ -99,8 +222,10 @@ public sealed class HardcoreMachine
             catch (Exception ex)
             {
                 Halted = true;
-                Extracodes.FinishOutput();
-                return new(RunExitCode.Error, InstructionsExecuted, Cpu.K, ex.Message);
+                string message = ex is HardwareCallbackException { InnerException: { } inner }
+                    ? $"{inner.GetType().Name}: {inner.Message}"
+                    : ex.Message;
+                return new(RunExitCode.Error, InstructionsExecuted, Cpu.K, message);
             }
         }
     }

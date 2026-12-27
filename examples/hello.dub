@@ -1,13 +1,10 @@
-*name hello
-*assem
-        xta A1
-        a+x A2
-        atx RES
-        *71 CTRL
-        *74
-A1:     41100000, 00000000
-A2:     41140000, 00000000
-RES:    00000000, 00000000
-CTRL:   00401011, 00000000
-TEXT:   22042514, 23047400
-*end file
+*NAME HELLO
+*FORTRAN
+        PROGRAM HELLO
+        PRINT 1000
+        STOP
+ 1000   FORMAT(' HELLO')
+        END
+*EXECUTE
+*END FILE
+``````

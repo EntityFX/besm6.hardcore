@@ -6,99 +6,115 @@ Guidance for AI coding agents working in this repository (BESM-6 «Hardcore»).
 
 Minimal, self-contained C#/.NET 8 emulator of the Soviet **BESM-6** computer.
 
-- **Hardware-only mode**: deterministic nanosecond event calendar (`HardwareTimeline`) and
-  per-opcode timing table (`Besm6Timing`); no functional/tick simulation, no TUI/graphics.
-- **Flat 32K mapped memory** with 50-bit control words; no БРЗ/БРС buffering or page assignment.
-- **Loads `.dub` jobs**: raw words, `*assem` (Madlen + БЕМШ assembler) and toolchain jobs
-  (`*execute`: Fortran, Algol, BEMSH, FOREX, Pascal) via MONSYS boot from `tapes/`.
-- **Hosted extracodes E50–E76** (`Extracodes/`): math/parse/format, GOST print, KOI-7 terminal,
-  COSY/tape/drum/disk storage, system services, E67 watchpoints.
-- **Guest clock** (`--guest-clock`): CTIME/STIME quantized to 20 ms from `HardwareTimeline.Now`.
+- **Native OS Dubna is the only `.dub` execution path** (default; `--native-os`/`--os` are
+  compatibility aliases). A text `.dub` deck is fed as a card job to guest OS Dubna on a
+  supervisor CPU. Extracodes are handled by the guest OS through supervisor vectors
+  (`0x140 + opcode`, `0x170/0x171`); there is no hosted C# extracode layer (`Extracodes/` was
+  removed, `ExtracodeDispatch`/`ExtracodeRouting` are gone).
+- **Hardware model with deterministic timeline**: instructions are atomic; in native mode
+  1 instruction = 1 functional tick (`SupervisorIoController.FunctionalTickNs`, 250 ns) with
+  device events on `HardwareTimeline`. `Besm6Timing.CostNs` (100 ns/cycle, 7-cycle extracode
+  entry) is kept for the `ProcessorProfile.Dubna` test profile. No per-cycle microsequencer,
+  stage overlap or bank-conflict model; no TUI/graphics.
+- **128K supervisor memory**: `MappedMemory` supports RP page assignment, RZ operand protection,
+  panel registers 1–7, 50-bit control words and memory faults. The flat 32K constructor is kept
+  for `Processor`/ALU unit tests.
+- **Devices**: `Devices/SupervisorIoController` (drums/disks, console, serial terminal, printer,
+  card reader, timer, interrupts) and `NativeEncoding` (GOST cards/printer, KOI-7). Plotter,
+  puncher, tape/OSA/DKS devices are stubs/refusals.
+- **Loader**: `DubnaLoader.RunNativeOs` boots OS Dubna (`NativeDubnaBoot`/`Pult`,
+  `NativeOsBootSession`), reaches the planner, runs the dialogue and attaches the card deck.
+  `MinimalAssembler` is kept for `Pult` (page-zero clearing program) and unit tests.
+- **Media**: canonical OS Dubna images live in `media/os-dubna/` (`disk9.bin`, `disk11.bin`,
+  `dubdrum1.bin`, `dubdrum2.bin`, copied from `besm6/os-dubna`). Search order:
+  `--media-dir DIR` → `BESM6_OSDUBNA_IMAGES` → upward `media/os-dubna` from CWD/AppContext.
 - **Independent codebase**: no `ProjectReference` or source dependency on `src/Besm6.*`,
-  no external NuGet packages.
+  no external NuGet packages. Local snapshot is self-contained (`LICENSE`, `.gitignore`,
+  `media/os-dubna/`, `examples/`).
 
 ## Layout
 
 | Path | Responsibility |
 |---|---|
-| `src/Besm6.Hardcore/Architecture/` | `Word48`, `MantissaExponent`, `MemoryWord50`, `Opcode`, `InstructionCodec`, contracts (`IMemory`, `IRegisters`, `IRegisterOps`, `IAlu`) |
-| `src/Besm6.Hardcore/Arithmetic/` | ALU facade + additive/multiplicative/shift/normalization operations |
-| `src/Besm6.Hardcore/Cpu/` | `Processor` facade, `ProcessorState`, `DebugWatch` (E67 watchpoints) |
-| `src/Besm6.Hardcore/Execution/` | fetch/decode/dispatch/finalize, per-group instruction executors, `ExecutionFrame` |
-| `src/Besm6.Hardcore/Memory/` | `MappedMemory` (flat 32K, control bits) |
-| `src/Besm6.Hardcore/Timing/` | `HardwareTimeline`, `HardwareInstant`/`HardwareDuration`, `Besm6Timing` |
-| `src/Besm6.Hardcore/Extracodes/` | hosted OS/device services E50–E76 (math, print, terminal, storage, system) |
-| `src/Besm6.Hardcore/Loading/` | `JobParser`, `MinimalAssembler`, `DubnaLoader`, `MonsysBootstrapper`, `TapeMountService` |
-| `src/Besm6.Hardcore/Storage/` | `TapeImage`, `CosyCodec` (COSY, KOI-7) |
-| `src/Besm6.Hardcore/Machine/` | `HardcoreMachine` (composition + hardware run loop), `RunResult` |
-| `src/Besm6.Hardcore/Program.cs` | minimal CLI host: `<job.dub> [--limit N] [--guest-clock]` |
-| `examples/` | `.dub` samples (raw/`*assem` and toolchain) |
-| `tapes/` | tape images required by toolchain jobs (`monsys.9`, `librar.12`, `librar.37`, `bemsh.739`, `b.7`) |
+| `src/Besm6.Architecture/` | `Word48`, `MantissaExponent`, `MemoryWord50`, `Opcode`, `InstructionCodec`, supervisor contracts/state |
+| `src/Besm6.Arithmetic/` | ALU facade + additive/multiplicative/shift/normalization operations |
+| `src/Besm6.Cpu/` | `Processor` facade, `ProcessorState`, `SupervisorControl` |
+| `src/Besm6.Execution/` | fetch/decode/dispatch/finalize, per-group instruction executors, supervisor dispatch |
+| `src/Besm6.Memory/` | `MappedMemory` (128K supervisor / flat 32K), `PhysicalMemory` |
+| `src/Besm6.Timing/` | `HardwareTimeline`, `HardwareInstant`/`HardwareDuration`, `Besm6Timing` |
+| `src/Besm6.Devices/` | `SupervisorIoController`, `NativeEncoding` |
+| `src/Besm6.Loading/` | `DubnaLoader`, `NativeOsBootSession`, `NativeDubnaBoot`, `Pult`, `MinimalAssembler` |
+| `src/Besm6.Machine/` | `HardcoreMachine` (composition + run loop), `RunResult` |
+| `src/Besm6.Program.cs` | minimal CLI host: `<deck.dub> [--limit N] [--no-card] [--printer-out FILE] [--media-dir DIR]` |
+| `examples/` | Native card decks: `hello` (`HELLO`), `sum` (`SUM10`), `max` (`MAX7`), `raw` (`RAW`), `fortran`/`algol`/`assem`/`decks/hello`, `dhrystone-os` |
+| `media/os-dubna/` | Canonical OS Dubna disk/drum images |
 
-## Build and run (from repository root, so `tapes/` is found)
+## Build and run (from repository root)
 
 ```bash
 dotnet build Besm6.Hardcore.sln -c Release
 
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/hello.dub      # HELLO
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/sum.dub        # SUM10
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/fortran.dub    # HELLO, WORLD!
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/dhrystone.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/dhrystone-dmips.dub --guest-clock
+dotnet run --project src/Besm6.Hardcore -c Release -- examples/hello.dub
+dotnet run --project src/Besm6.Hardcore -c Release -- examples/sum.dub
+dotnet run --project src/Besm6.Hardcore -c Release -- examples/fortran.dub
+dotnet run --project src/Besm6.Hardcore -c Release -- examples/decks/hello.dub
+dotnet run --project src/Besm6.Hardcore -c Release -- examples/dhrystone-os.dub --printer-out out.txt
+dotnet run --project src/Besm6.Hardcore -c Release -- --no-card
 ```
 
-- `--limit N` — instruction limit (default 50 000 000; `0` = unlimited).
-- Tape directory: `BESM6_PATH` env → upward search for `tapes/` from CWD/AppContext →
-  fallback `tapes`. Run toolchain examples from the repository root.
+From the repository root use `examples/...` paths. Native path is default; `--native-os`/`--os`
+are accepted aliases. Flags: `--limit N` (default 300 000 000; `0` = unlimited), `--no-card`
+(stop at planner prompt), `--printer-out FILE`, `--media-dir DIR`. `BESM6_OSDUBNA_IMAGES`
+overrides media location. `--guest-clock`, hosted MONSYS/toolchain and `tapes/` are gone.
 
 ## Required verification after any change
 
-1. `dotnet build Besm6.Hardcore.sln -c Release` — **0 errors, 0 warnings**.
-2. `examples/hello.dub` → `HELLO`; `sum.dub` → `SUM10`; `max.dub` → `MAX7`; `raw.dub` → `RAW`.
-3. Toolchain: `examples/fortran.dub` contains `HELLO, WORLD!`; `algol.dub`, `assem.dub`,
-   `bemsh.dub` exit 0.
-4. Dhrystone:
-   - `dhrystone.dub` → exit 0, `TR1LOC:`;
-   - `dhrystone-forex.dub` → exit 0, `ALL 18 CONTROL VALUES MATCH`, `ALL 4 STRING VALUES MATCH: YES`;
-   - `dhrystone-dmips.dub --guest-clock` → `ALL 18 CONTROL VALUES MATCH`, `GUEST DMIPS:` (> 0);
-   - same without `--guest-clock` → `ALL 18 CONTROL VALUES MATCH`, `DMIPS UNAVAILABLE`.
-5. When changing instruction/ALU semantics, verify against the reference emulator (sibling
+0. From the repository root: `./verify.ps1` (or `./verify.sh`; `--fast` skips slow native toolchain/
+   Dhrystone decks) runs the `tests/Besm6.Hardcore.Checks` suite; CI runs the same checks.
+1. `dotnet build Besm6.Hardcore.sln -c Release` — **0 errors,
+   0 warnings**.
+2. `examples/hello.dub` → `HELLO`; `sum.dub` → `SUM10`; `max.dub` → `MAX7`; `raw.dub` → `RAW`
+   (all exit 0, native default without extra flags).
+3. `examples/decks/hello.dub` → `HELLO FROM OS DUBNA`; `fortran.dub`, `algol.dub`,
+   `assem.dub` → `HELLO, WORLD!`; exit 0.
+4. `examples/dhrystone-os.dub` → exit 0, `ALL 18 CONTROL VALUES MATCH`,
+   `DHRYSTONE GUEST CPU SECONDS: 1.5000`, `DHRYSTONE GUEST DMIPS: 1.897173`.
+5. `--no-card` reaches `ПЛАНИРОВЩИК` (phase=Planner, card-job=False). Spot-check 2–3 decks
+   against reference `besm6 os --job ... --printer-out` (output/instruction counts).
+6. When changing instruction/ALU semantics, verify against the reference emulator (sibling
    `besm6.net`/`dubna` if available) or state the expected deviation in the PR/commit.
 
 ## Architecture rules
 
 - **Keep it minimal.** No bloat, new dependencies, projects, or unnecessary abstractions.
-  Prefer small, local fixes; preserve existing public contracts used by `Program`,
-  `DubnaLoader`, `HardcoreMachine`, `ExtracodeHandler`, `TapeImage`, `TapeMountService`.
+  Preserve public contracts used by `Program`, `DubnaLoader`, `HardcoreMachine`, `Processor`,
+  `MappedMemory`, `SupervisorIoController`, `NativeOsBootSession`.
 - **Single source of truth for semantics.** Instruction semantics live in `Cpu/` + `Execution/`
-  and `Arithmetic/` only. `Timing/` and `Machine/` contain no instruction semantics.
-  `Extracodes/` is the hosted OS/host side and must not duplicate ALU math.
+  and `Arithmetic/` only. `Timing/`, `Devices/` and `Machine/` contain no instruction semantics.
+- **No hosted extracodes.** Do not add C# handlers for E50–E76; guest OS Dubna handles them
+  through supervisor vectors and devices.
 - **Opcode classification** is centralized in `Architecture/Opcode.cs` (`OpcodeFamilies.Of`);
   use `Constants` masks/index constants instead of magic numbers.
 - **Memory address 0**: instruction load/store treat it as zero operand and fetch throws
-  `Jump to zero`, but `MappedMemory` stores word 0 for DMA/E70 (MONSYS needs it). Do not
-  "fix" this without checking the reference.
-- **Time**: per-opcode costs come from `Besm6Timing.CostNs`; guest CTIME/STIME is
-  `(HardwareTimeline.Now.Nanoseconds / 20_000_000) * 0.02` when `GuestClockEnabled`.
-  Host wall clock is not used for guest time; date word is fixed (04.07.2024 23:45:56)
-  to match reference listings.
-- **Loader paths**: raw words and `*assem` use the minimal assembler; everything else
-  (`*execute` or no program image) writes a COSY script to drum #1, mounts `tapes/`, boots
-  MONSYS and runs. Toolchain support requires `tapes/` present.
+  `Jump to zero`, but `MappedMemory` stores word 0 for DMA/load. Do not "fix" this without
+  checking the reference.
+- **Time**: native loop advances `HardwareTimeline` by `FunctionalTickNs` (250 ns) per
+  instruction and jumps to the next scheduled device event in recognized idle cycles.
+  `Besm6Timing.CostNs` is for the Dubna test profile. Host wall clock is not used for guest time.
+- **Loader**: `.dub` is always a card deck for native OS Dubna; raw/`*assem`/toolchain
+  parsing in C# is gone. `--no-card` only boots to the planner.
 - **Encoding**: Cyrillic comments and docs are normal. Keep `net8.0`, `Nullable enable`,
   `ImplicitUsings enable`, no new packages.
 
 ## Known limitations / roadmap
 
-- Extracodes are currently served by the hosted C# layer `Extracodes/`. The intended target
-  (not yet implemented) is having the **guest OS handle extracodes** via supervisor vectors
-  and a minimal device controller, then removing the hosted layer.
-- Canonical native OS media (`media/os-dubna/*.bin`) are not in this repository; toolchain
-  works from bundled `tapes/` via MONSYS.
-- `E70`/`E57` storage is hosted/minimal (no full Dubna filesystem); plotter/puncher are
-  no-op; `E67` watchpoints are implemented for MONSYS/toolchain compatibility.
-- DMIPS values differ slightly from the reference emulator because timing is a per-opcode
-  table, not the reference cycle model.
-- Documentation: `README.md` (current), `SDD.md` + `ARCHITECTURE.md` (design, partly
-  historical), `REVIEW.md` (historical review snapshot), `PROCESSOR_REVIEW.md` (processor
-  design review and applied fixes). Keep `README.md` current when behavior changes.
+- Native card OS cannot run hosted-oriented decks (`bemsh.dub`, Pascal `dhrystone.dub`,
+  `dhrystone-forex.dub`); use native decks (`dhrystone-os.dub`, `decks/hello.dub`, etc.).
+- `GUEST DMIPS` is a deterministic model value derived from the functional tick and guest OS
+  timer, not a historical measurement.
+- Plotter, puncher, magnetic tapes/OSA/DKS are stubs/refusals. BRZ/BRS/BRC buffers and
+  per-cycle ALU microsequencer are out of scope.
+- Documentation: `README.md` (current), `SDD.md` + `ARCHITECTURE.md` (design updated to native
+  path with explicit MVP boundaries), `REVIEW.md` + `RESEARCH_REVIEW.md` (historical snapshots
+  dated 27 Dec 2026), `PROCESSOR_REVIEW.md` (processor design review). Keep `README.md` current
+  when behavior changes.

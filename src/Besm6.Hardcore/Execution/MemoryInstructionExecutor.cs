@@ -12,13 +12,18 @@ internal sealed class MemoryInstructionExecutor
     private readonly ProcessorState _state;
     private readonly IMemory _memory;
     private readonly IAlu _alu;
+    private readonly ISupervisorControl? _supervisor;
 
-    internal MemoryInstructionExecutor(ProcessorState state, IMemory memory, IAlu alu)
+    internal MemoryInstructionExecutor(ProcessorState state, IMemory memory, IAlu alu,
+        ISupervisorControl? supervisor = null)
     {
         _state = state;
         _memory = memory;
         _alu = alu;
+        _supervisor = supervisor;
     }
+
+    private bool SupervisorMode => _supervisor is { IsSupervisor: true };
 
     internal InstructionOutcome Execute(ref ExecutionFrame frame)
     {
@@ -295,7 +300,7 @@ internal sealed class MemoryInstructionExecutor
 
     internal InstructionOutcome ExecuteIts(ref ExecutionFrame frame)
     {
-        MemStore(BeginIts(), frame.A);
+        MemStore(BeginIts(ref frame), frame.A);
         FinishIts(ref frame);
         return InstructionOutcome.Continue;
     }
@@ -366,7 +371,10 @@ internal sealed class MemoryInstructionExecutor
 
     private uint BeginSti(ref ExecutionFrame frame)
     {
-        uint target = BeginStore(ref frame) & Constants.IndexMask;
+        bool supervisor = SupervisorMode;
+        uint target = BeginStore(ref frame) & (supervisor ? 31u : Constants.IndexMask);
+        if (supervisor)
+            frame.SetEffectiveAddress(_state, target);
         return target != Constants.StackReg ? PopDataStack() : Constants.NormalizeAddress((uint)frame.A);
     }
 
@@ -375,19 +383,39 @@ internal sealed class MemoryInstructionExecutor
         uint address = Constants.NormalizeAddress((uint)frame.A);
         frame.A = word;
         _state.SetLogical();
-        _state.M[frame.EffectiveAddress & Constants.IndexMask] = address;
-        _state.M[0] = 0;
+        if (SupervisorMode)
+        {
+            _supervisor!.WriteModifier((int)frame.EffectiveAddress, address);
+        }
+        else
+        {
+            _state.M[frame.EffectiveAddress & Constants.IndexMask] = address;
+            _state.M[0] = 0;
+        }
     }
 
-    private uint BeginIts() => _state.M[Constants.StackReg];
+    private uint BeginIts(ref ExecutionFrame frame)
+    {
+        if (SupervisorMode)
+            frame.SetEffectiveAddress(_state,
+                (frame.Address + _state.M[frame.Instruction.Register]) & 31);
+        return _state.M[Constants.StackReg];
+    }
 
     private void FinishIts(ref ExecutionFrame frame)
     {
         _state.M[Constants.StackReg] =
             Constants.NormalizeAddress(_state.M[Constants.StackReg] + 1);
-        BeginStore(ref frame);
-        frame.A = Constants.NormalizeAddress(_state.M[frame.EffectiveAddress & Constants.IndexMask]);
-        _state.M[0] = 0;
+        if (SupervisorMode)
+        {
+            frame.A = _supervisor!.ReadModifier((int)frame.EffectiveAddress);
+        }
+        else
+        {
+            BeginStore(ref frame);
+            frame.A = Constants.NormalizeAddress(_state.M[frame.EffectiveAddress & Constants.IndexMask]);
+            _state.M[0] = 0;
+        }
         _state.SetLogical();
     }
 
@@ -421,8 +449,6 @@ internal sealed class MemoryInstructionExecutor
     private ulong MemLoad(uint address)
     {
         uint a = Constants.NormalizeAddress(address);
-        if (_state.Debug.TryMemory(_state, a, 2))
-            throw new DebugWatchAbortException();
         if (a == 0)
             return 0;
         return _memory.Read(a).Value;
@@ -431,8 +457,6 @@ internal sealed class MemoryInstructionExecutor
     private void MemStore(uint address, ulong value)
     {
         uint a = Constants.NormalizeAddress(address);
-        if (_state.Debug.TryMemory(_state, a, 1))
-            throw new DebugWatchAbortException();
         if (a == 0)
             return;
         _memory.Write(a, new Word48(value));

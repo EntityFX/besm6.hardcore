@@ -1,28 +1,11 @@
-*name sum
-*assem
-        vtm 0(1)
-        vtm -3(2)
-        xta ZERO
-LOOP:   a+x ARR(1)
-        utm 1(1)
-        vlm LOOP(2)
-        atx RES
-        xta RES
-        aex TEN
-        u1a BAD
-        *71 CTRL_OK
-        *74
-BAD:    *71 CTRL_BAD
-        *74
-ZERO:   00000000, 00000000
-ARR:    40500000, 00000000
-        41100000, 00000000
-        41140000, 00000000
-        41500000, 00000000
-TEN:    42120000, 00000000
-RES:    00000000, 00000000
-CTRL_OK: 00401026, 00000000
-TEXT_OK: 24652515, 14230000
-CTRL_BAD: 00401030, 00000000
-TEXT_BAD: 21440511, 23000000
-*end file
+*NAME SUM
+*FORTRAN
+        PROGRAM SUM
+        ISUM = 1 + 2 + 3 + 4
+        PRINT 1000, ISUM
+        STOP
+ 1000   FORMAT(' SUM10 = ', I6)
+        END
+*EXECUTE
+*END FILE
+``````

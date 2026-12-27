@@ -13,17 +13,28 @@ public sealed class Processor : IRegisters, IRegisterOps
     private readonly IAlu _alu;
     private readonly InstructionExecutor _executor;
 
-    public Processor(IMemory memory)
+    public Processor(IMemory memory, ProcessorProfile profile = ProcessorProfile.Dubna)
     {
         ArgumentNullException.ThrowIfNull(memory);
+        if (!Enum.IsDefined(profile))
+            throw new ArgumentOutOfRangeException(nameof(profile));
+        if (profile == ProcessorProfile.Supervisor && memory is not ISupervisorMemory)
+            throw new ArgumentException("Supervisor profile requires supervisor-capable memory.", nameof(memory));
+
+        Profile = profile;
         Memory = memory;
         _state = new ProcessorState();
         _alu = new Alu(this);
-        _executor = new InstructionExecutor(_state, memory, _alu);
+        Supervisor = profile == ProcessorProfile.Supervisor
+            ? new SupervisorControl(_state, (ISupervisorMemory)memory)
+            : null;
+        _executor = new InstructionExecutor(_state, memory, _alu, profile, Supervisor);
         Reset();
     }
 
     public IMemory Memory { get; }
+    public ProcessorProfile Profile { get; }
+    public ISupervisorControl? Supervisor { get; }
 
     public Word48 A
     {
@@ -63,6 +74,9 @@ public sealed class Processor : IRegisters, IRegisterOps
 
     public ReadOnlySpan<uint> M => _state.M;
 
+    /// <summary>Сигнальный флаг правого полуслова.</summary>
+    public bool RightInstruction => _state.IsRightHalf;
+
     public uint EffectiveAddress
     {
         get => _state.EffectiveAddress;
@@ -81,13 +95,11 @@ public sealed class Processor : IRegisters, IRegisterOps
         set => _state.InterceptAddress = value;
     }
 
-    public Func<ExtracodeCall, bool>? ExtracodeDispatch
+    public void Reset()
     {
-        get => _executor.ExtracodeDispatch;
-        set => _executor.ExtracodeDispatch = value;
+        _state.Reset();
+        Supervisor?.ResetCpu();
     }
-
-    public void Reset() => _state.Reset();
 
     public void StartAt(uint address)
     {
@@ -121,12 +133,6 @@ public sealed class Processor : IRegisters, IRegisterOps
 
     public void SetY(ulong value) =>
         _state.Y = Word48.FromInt48(value & Word48.Mask48);
-
-    public void ArmDebugWatch(uint xfer, bool printInfo, uint mode, uint watch, uint cont)
-    {
-        _state.K = _state.Debug.Arm(xfer, printInfo, mode, watch, cont);
-        _state.IsRightHalf = false;
-    }
 
     public bool Intercept(string message)
     {

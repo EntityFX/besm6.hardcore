@@ -1,4 +1,9 @@
-bin/
-obj/
+# .NET build output
+[Bb]in/
+[Oo]bj/
 .vs/
 *.user
+
+# Generated/runtime images; canonical OS Dubna media are tracked
+*.bin
+!media/os-dubna/*.bin

@@ -12,7 +12,6 @@ internal sealed class ProcessorState
     public Word48 Y { get; set; }
     public uint[] M { get; } = new uint[Constants.IndexRegCount];
     public uint C { get; set; }
-    public DebugWatch Debug { get; } = new();
 
     private uint _r;
     public uint R
@@ -26,6 +25,7 @@ internal sealed class ProcessorState
     public bool IsRightHalf { get; set; }
     public bool CActive { get; set; }
     public uint EffectiveAddress { get; set; }
+    public uint RawInstruction { get; set; }
 
     public bool IsAdditive => (R & (uint)RFlags.Add) != 0;
 
@@ -55,6 +55,6 @@ internal sealed class ProcessorState
         IsRightHalf = false;
         CActive = false;
         EffectiveAddress = 0;
-        Debug.Reset();
+        RawInstruction = 0;
     }
 }

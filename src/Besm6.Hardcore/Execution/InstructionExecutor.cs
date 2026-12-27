@@ -6,42 +6,39 @@ namespace Besm6.Hardcore.Execution;
 /// <summary>
 /// Единый конвейер fetch/decode/dispatch/finalize для одного полуслова БЭСМ-6.
 /// </summary>
-internal sealed class InstructionExecutor
+internal sealed partial class InstructionExecutor
 {
     private readonly ProcessorState _state;
     private readonly IMemory _memory;
+    private readonly ISupervisorControl? _supervisor;
     private readonly MemoryInstructionExecutor _memoryInstructions;
     private readonly IndexInstructionExecutor _indexInstructions;
     private readonly ControlInstructionExecutor _controlInstructions;
     private readonly ExtracodeInstructionExecutor _extracodeInstructions;
 
-    internal InstructionExecutor(ProcessorState state, IMemory memory, IAlu alu)
+    internal InstructionExecutor(ProcessorState state, IMemory memory, IAlu alu,
+        ProcessorProfile profile = ProcessorProfile.Dubna, ISupervisorControl? supervisor = null)
     {
         _state = state;
         _memory = memory;
-        _memoryInstructions = new MemoryInstructionExecutor(state, memory, alu);
+        _supervisor = profile == ProcessorProfile.Supervisor ? supervisor : null;
+        _memoryInstructions = new MemoryInstructionExecutor(state, memory, alu, _supervisor);
         _indexInstructions = new IndexInstructionExecutor(state, _memoryInstructions);
         _controlInstructions = new ControlInstructionExecutor(state, _memoryInstructions);
         _extracodeInstructions = new ExtracodeInstructionExecutor(state);
     }
 
-    internal Func<ExtracodeCall, bool>? ExtracodeDispatch
-    {
-        get => _extracodeInstructions.Dispatch;
-        set => _extracodeInstructions.Dispatch = value;
-    }
-
     /// <summary>Выполняет одну инструкцию; true означает команду STOP.</summary>
-    internal bool Execute()
+    internal bool Execute() => _supervisor is null ? ExecuteCore() : ExecuteSupervisor();
+
+    private bool ExecuteCore()
     {
         _state.K = Constants.NormalizeAddress(_state.K);
 
         ulong rawWord = _memory.Fetch(_state.K);
         uint rawInstruction = InstructionCodec.SelectHalf(rawWord, _state.IsRightHalf);
         DecodedInstruction instruction = InstructionCodec.DecodeHalf(rawInstruction);
-        if (!_state.IsRightHalf && _state.Debug.TryFetch(_state, _state.K))
-            return false;
-
+        _state.RawInstruction = rawInstruction;
         var frame = new ExecutionFrame
         {
             Instruction = instruction,
@@ -57,11 +54,9 @@ internal sealed class InstructionExecutor
         InstructionOutcome outcome;
         try
         {
-            outcome = Dispatch(ref frame);
-        }
-        catch (DebugWatchAbortException)
-        {
-            return false;
+            outcome = _supervisor is null
+                ? Dispatch(ref frame)
+                : DispatchSupervisor(_supervisor, ref frame);
         }
         catch (ProcessorException exception) when (string.IsNullOrEmpty(exception.Message))
         {
