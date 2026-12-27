@@ -21,6 +21,9 @@ public sealed class HardcoreMachine
     public bool Halted { get; private set; }
     public long InstructionsExecuted { get; private set; }
 
+    /// <summary>Гостевые часы CTIME/STIME: модельное время квантуется до 20 мс.</summary>
+    public bool GuestClockEnabled { get; set; }
+
     public HardcoreMachine(Action<string>? output = null, Func<string, string>? input = null, string? tapesDir = null)
     {
         Memory = new MappedMemory();
@@ -42,7 +45,8 @@ public sealed class HardcoreMachine
             Memory,
             output ?? (s => Console.Write(s)),
             input ?? (p => { Console.Write(p); return Console.ReadLine() ?? ""; }),
-            bindings);
+            bindings,
+            () => GuestClockEnabled ? (Timeline.Now.Nanoseconds / 20_000_000UL) * 0.02 : 0);
         Cpu.ExtracodeDispatch = Extracodes.Handle;
     }
 

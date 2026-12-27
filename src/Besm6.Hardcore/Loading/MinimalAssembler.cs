@@ -362,9 +362,6 @@ public static class MinimalAssembler
                 uint encoded = ((uint)reg << 20) | ((uint)opcode << 12) | (uint)addr;
                 return encoded & 0xFFFFFF;
             }
-            // Одиночное восьмеричное число.
-            if (parts.Length == 1)
-                return (uint)(ParseOctalSafe(s) & 0xFFFFFF);
         }
 
         // Восьмеричное число → данные.

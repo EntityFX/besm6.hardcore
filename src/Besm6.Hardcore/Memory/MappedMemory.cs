@@ -17,9 +17,7 @@ public sealed class MappedMemory : IMemory
     public MappedMemory()
     {
         _words = new MemoryWord50[WordCount];
-        MemoryWord50 empty = MemoryWord50.Form(Word48.Zero, false, false);
-        for (int i = 0; i < _words.Length; i++)
-            _words[i] = empty;
+        Array.Fill(_words, MemoryWord50.Form(Word48.Zero, false, false));
     }
 
     public int Size => WordCount;

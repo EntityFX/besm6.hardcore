@@ -47,13 +47,7 @@ public sealed class TapeImage
         int offsetBytes = (int)offsetWords * 6;
         for (int i = 0; i < nwords; i++)
         {
-            int bytePos = offsetBytes + i * 6;
-            long w = 0;
-            for (int b = 0; b < 6; b++)
-            {
-                byte byteVal = (bytePos + b < Data.Length) ? Data[bytePos + b] : (byte)0;
-                w = (w << 8) | byteVal;
-            }
+            long w = ReadWordAt(offsetBytes + i * 6);
             memory.Write(((uint)(addr + i)) & 0x7FFFu, new Word48((ulong)w));
         }
     }
@@ -67,15 +61,9 @@ public sealed class TapeImage
         for (int i = 0; i < nwords; i++)
         {
             ulong w = memory.Read(((uint)(addr + i)) & 0x7FFFu).Value;
-            if (offsetBytes + i * 6 + 6 <= Data.Length)
-            {
-                Data[offsetBytes + i * 6 + 0] = (byte)(w >> 40);
-                Data[offsetBytes + i * 6 + 1] = (byte)(w >> 32);
-                Data[offsetBytes + i * 6 + 2] = (byte)(w >> 24);
-                Data[offsetBytes + i * 6 + 3] = (byte)(w >> 16);
-                Data[offsetBytes + i * 6 + 4] = (byte)(w >> 8);
-                Data[offsetBytes + i * 6 + 5] = (byte)w;
-            }
+            int bytePos = offsetBytes + i * 6;
+            if (bytePos + 6 <= Data.Length)
+                WriteWordAt(bytePos, w);
         }
     }
 
@@ -86,7 +74,11 @@ public sealed class TapeImage
         int bytePos = wordIndex * 6;
         if (bytePos + 6 > Data.Length)
             throw new IndexOutOfRangeException($"Word index {wordIndex} out of tape image range");
-        value &= 0xFFFFFFFFFFFFL;
+        WriteWordAt(bytePos, (ulong)value & 0xFFFFFFFFFFFFUL);
+    }
+
+    private void WriteWordAt(int bytePos, ulong value)
+    {
         Data[bytePos + 0] = (byte)(value >> 40);
         Data[bytePos + 1] = (byte)(value >> 32);
         Data[bytePos + 2] = (byte)(value >> 24);
@@ -95,9 +87,10 @@ public sealed class TapeImage
         Data[bytePos + 5] = (byte)value;
     }
 
-    public long ReadWord(int wordIndex)
+    public long ReadWord(int wordIndex) => ReadWordAt(wordIndex * 6);
+
+    private long ReadWordAt(int bytePos)
     {
-        int bytePos = wordIndex * 6;
         long w = 0;
         for (int b = 0; b < 6; b++)
         {

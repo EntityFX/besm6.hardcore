@@ -23,6 +23,13 @@ public sealed class DubnaLoader
     /// <summary>Ограничение числа инструкций (0 = без лимита).</summary>
     public long InstructionLimit { get; set; }
 
+    /// <summary>Включить гостевые часы CTIME/STIME (20 мс по наносекундному календарю).</summary>
+    public bool GuestClockEnabled
+    {
+        get => _machine.GuestClockEnabled;
+        set => _machine.GuestClockEnabled = value;
+    }
+
     /// <summary>Загрузить и выполнить .dub-задание из файла.</summary>
     public LoadResult RunJob(string path)
     {

@@ -31,7 +31,7 @@ internal sealed class HostedTerminalService
         _finishPrint = finishPrint;
     }
 
-    // E61: дисплей/плоттер вне MVP.
+    // E61: дисплей/плоттер (no-op, проверка target).
     public void E61()
     {
         long addr = _cpu.GetM(M14);
@@ -59,7 +59,7 @@ internal sealed class HostedTerminalService
         int end = (endOff + (int)cpu.GetM(endReg)) & 0x7FFF;
         switch (flags)
         {
-            case 1: // перфоратор вне MVP (контроль размера буфера как в эталоне).
+            case 1: // перфоратор: контроль размера буфера (вывод не эмулируется).
                 if ((end - start + 1) % 24 != 0)
                     throw new ProcessorException("Punched card buffer " + Convert.ToString(start, 8) + "-" + Convert.ToString(end, 8) + " has fractional cards");
                 return;

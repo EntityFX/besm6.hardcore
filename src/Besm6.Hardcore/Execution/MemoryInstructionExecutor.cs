@@ -56,8 +56,6 @@ internal sealed class MemoryInstructionExecutor
                 throw new ProcessorException("Illegal instruction 002 рег/mod");
             case Opcode.Xts:
                 return ExecuteXts(ref frame);
-            case Opcode.APlusX:
-                return ExecuteAdd(ref frame, false, false);
             case Opcode.AMinusX:
                 return ExecuteAdd(ref frame, false, true);
             case Opcode.XMinusA:
@@ -100,8 +98,6 @@ internal sealed class MemoryInstructionExecutor
                 _alu.Divide(LoadWord(ref frame));
                 Finish(ref frame, additive: false);
                 break;
-            case Opcode.AMulX:
-                return ExecuteMultiply(ref frame);
             case Opcode.Apx:
                 PrepareStack(addr, reg);
                 SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
@@ -211,10 +207,7 @@ internal sealed class MemoryInstructionExecutor
     private void PrepareStack(uint addr, int reg)
     {
         if (addr == 0 && reg == 15)
-        {
             _state.M[15] = Addr(_state.M[15] - 1);
-            _state.StackCorrection = 1;
-        }
     }
 
     private void SetEffectiveAddress(ref ExecutionFrame frame, uint value)
@@ -315,7 +308,7 @@ internal sealed class MemoryInstructionExecutor
 
     internal InstructionOutcome ExecuteIts(ref ExecutionFrame frame)
     {
-        MemStore(BeginIts(ref frame), frame.A);
+        MemStore(BeginIts(), frame.A);
         FinishIts(ref frame);
         return InstructionOutcome.Continue;
     }
@@ -329,14 +322,12 @@ internal sealed class MemoryInstructionExecutor
     private uint PopDataStack()
     {
         _state.M[15] = Addr(_state.M[15] - 1);
-        _state.StackCorrection = 1;
         return _state.M[15];
     }
 
     private uint BeginSecondXts(ref ExecutionFrame frame)
     {
         _state.M[15] = Addr(_state.M[15] + 1);
-        _state.StackCorrection = -1;
         return BeginStore(ref frame);
     }
 
@@ -399,7 +390,7 @@ internal sealed class MemoryInstructionExecutor
         _state.M[0] = 0;
     }
 
-    private uint BeginIts(ref ExecutionFrame frame)
+    private uint BeginIts()
     {
         return _state.M[15];
     }

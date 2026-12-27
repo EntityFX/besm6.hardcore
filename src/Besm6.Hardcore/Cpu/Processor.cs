@@ -167,9 +167,6 @@ public sealed class Processor : IRegisters, IRegisterOps
         _state.IsRightHalf = false;
     }
 
-    internal bool DebugCheckMemory(uint address, uint mode) =>
-        _state.TryDebugMemory(address, mode);
-
     public bool Intercept(string message)
     {
         if (_state.InterceptCount > 0 &&

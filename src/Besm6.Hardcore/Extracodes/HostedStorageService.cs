@@ -12,7 +12,7 @@ internal sealed class HostedStorageService
     private readonly IRegisterOps _cpu;
     private readonly IMemory _memory;
     private readonly HostedStorageBindings _tapes;
-    private const int M16 = 14;
+    private const int M14 = 14;
     private int _mappedDrum = -1;
     private TapeImage? _physIoDisk;
 
@@ -23,7 +23,7 @@ internal sealed class HostedStorageService
         _tapes = tapes;
     }
 
-    public void MapDrumToDisk(int drum, int diskUnit, TapeImage disk)
+    public void MapDrumToDisk(int drum, TapeImage disk)
     {
         _mappedDrum = drum;
         _physIoDisk = new TapeImage(disk.VolumeId, (byte[])disk.Data.Clone(), readOnly: false);
@@ -33,13 +33,13 @@ internal sealed class HostedStorageService
     public void E57()
     {
         var cpu = _cpu;
-        long addr = cpu.GetM(M16) & 0x7FFF;
+        long addr = cpu.GetM(M14) & 0x7FFF;
         switch (addr)
         {
             case 0:
                 cpu.SetA(Besm6Math.Floor(cpu.A.Value));
                 return;
-            case 2: // Calcomp plotter вне MVP.
+            case 2: // Calcomp plotter: no-op.
                 cpu.SetA(0);
                 return;
             case 3:
@@ -191,7 +191,7 @@ internal sealed class HostedStorageService
     public void E70()
     {
         var cpu = _cpu;
-        long execAddr = cpu.GetM(M16) & 0x7FFF;
+        long execAddr = cpu.GetM(M14) & 0x7FFF;
         long ctrl = (execAddr == 0) ? (long)cpu.A.Value : (long)_memory.Read((uint)execAddr).Value;
         bool isRead = (ctrl & (1L << 39)) != 0;
         int unit = (int)((ctrl >> 12) & 0x3F);

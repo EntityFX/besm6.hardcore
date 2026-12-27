@@ -16,7 +16,7 @@ public sealed class ExtracodeHandler
     private readonly HostedSystemService _system;
 
     public ExtracodeHandler(IRegisterOps cpu, IMemory memory, Action<string> output, Func<string, string> input)
-        : this(cpu, memory, output, input, null)
+        : this(cpu, memory, output, input, null, null)
     {
     }
 
@@ -25,9 +25,10 @@ public sealed class ExtracodeHandler
         IMemory memory,
         Action<string> output,
         Func<string, string> input,
-        HostedStorageBindings? tapes)
+        HostedStorageBindings? tapes,
+        Func<double>? guestTimeSeconds = null)
     {
-        _math = new HostedMathService(cpu, memory);
+        _math = new HostedMathService(cpu, memory, guestTimeSeconds);
         _print = new HostedPrintService(cpu, memory, output);
         _terminal = new HostedTerminalService(cpu, memory, output, input, _print.FinishOutput);
         HostedStorageBindings bindings = tapes ?? new HostedStorageBindings(
@@ -45,12 +46,11 @@ public sealed class ExtracodeHandler
     }
 
     public void MapDrumToDisk(int drum, int diskUnit, TapeImage disk) =>
-        _storage.MapDrumToDisk(drum, diskUnit, disk);
+        _storage.MapDrumToDisk(drum, disk);
 
     public bool Handle(ExtracodeCall call)
     {
         Extracode code = call.Code;
-        uint aex = call.EffectiveAddress;
         switch (code)
         {
             case Extracode.E50:
@@ -84,7 +84,7 @@ public sealed class ExtracodeHandler
                 _system.E63();
                 return true;
             case Extracode.E64:
-                _print.E64(aex);
+                _print.E64();
                 return true;
             case Extracode.E65:
                 _system.E65();

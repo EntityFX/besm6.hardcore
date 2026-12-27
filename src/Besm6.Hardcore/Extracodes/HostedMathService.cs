@@ -11,6 +11,7 @@ internal sealed class HostedMathService
 {
     private readonly IRegisterOps _cpu;
     private readonly IMemory _memory;
+    private readonly Func<double>? _guestTime;
     private const int M14 = 14;
 
     private int _e50ParseIndex;
@@ -18,10 +19,11 @@ internal sealed class HostedMathService
     private int _e50ParseLastByteIndex;
     private int _e50FormatDestination;
 
-    public HostedMathService(IRegisterOps cpu, IMemory memory)
+    public HostedMathService(IRegisterOps cpu, IMemory memory, Func<double>? guestTime = null)
     {
         _cpu = cpu;
         _memory = memory;
+        _guestTime = guestTime;
     }
 
     // --- E50: систематика + сервисы (fn в M[14]) ---
@@ -62,7 +64,7 @@ internal sealed class HostedMathService
             case 15:
                 E50Format();
                 break; // 017 oct
-            case 54: // 066 oct - смена страницы графопостроителя (вне MVP).
+            case 54: // 066 oct - смена страницы графопостроителя (no-op).
                 cpu.SetA(0);
                 break;
             case 55:
@@ -107,7 +109,7 @@ internal sealed class HostedMathService
                 throw new ProcessorException("Task paused waiting for tape");
             case 28735: // 070077 oct: CTIME commercial seconds.
             case 28808: // 070210 oct: CTIME CPU seconds.
-                cpu.SetA(0);
+                cpu.SetA(Word48.FromDouble(_guestTime?.Invoke() ?? 0).Value);
                 break;
             case 28800:
                 cpu.SetA(0x8000UL);

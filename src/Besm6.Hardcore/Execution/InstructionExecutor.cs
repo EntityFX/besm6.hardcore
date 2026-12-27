@@ -34,7 +34,6 @@ internal sealed class InstructionExecutor
     /// <summary>Выполняет одну инструкцию; true означает команду STOP.</summary>
     internal bool Execute()
     {
-        _state.StackCorrection = 0;
         _state.K = Constants.NormalizeAddress(_state.K);
 
         ulong rawWord = _memory.Fetch(_state.K);
@@ -42,10 +41,9 @@ internal sealed class InstructionExecutor
             ? (uint)rawWord
             : (uint)(rawWord >> 24);
         rawInstruction &= 0xFFFFFFu;
-        _state.RawInstruction = rawInstruction;
         DecodedInstruction instruction = InstructionCodec.DecodeHalf(rawInstruction);
         if (!_state.IsRightHalf && _state.DebugFetchArmed &&
-            _state.TryDebugFetch(_state.K, (uint)instruction.Opcode))
+            _state.TryDebugFetch(_state.K))
             return false;
 
         var frame = new ExecutionFrame

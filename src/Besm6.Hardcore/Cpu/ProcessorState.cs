@@ -24,8 +24,6 @@ internal sealed class ProcessorState
     public uint InterceptAddress { get; set; } = 16;
     public bool IsRightHalf { get; set; }
     public bool CActive { get; set; }
-    public int StackCorrection { get; set; }
-    public uint RawInstruction { get; set; }
     public uint EffectiveAddress { get; set; }
 
     // Отладочные watchpoints (E67 / *67).
@@ -41,7 +39,7 @@ internal sealed class ProcessorState
     public bool DebugWatchSuppressed { get; set; }
     public uint PreviousDebugAbort { get; set; }
 
-    public bool TryDebugFetch(uint address, uint opcode)
+    public bool TryDebugFetch(uint address)
     {
         if (DebugWatchSuppressed || !DebugFetchArmed ||
             DebugFetchAddress != (address & 0x7FFF))
@@ -107,8 +105,6 @@ internal sealed class ProcessorState
         InterceptCount = 0;
         IsRightHalf = false;
         CActive = false;
-        StackCorrection = 0;
-        RawInstruction = 0;
         EffectiveAddress = 0;
         DebugFetchArmed = false;
         DebugMemoryArmed = false;

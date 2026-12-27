@@ -2,7 +2,6 @@
 // Минимальный хост: загрузка .dub-задания и аппаратное исполнение
 // с hosted-экстракодами. Подробности см. в SDD.md, раздел 12.
 
-using Besm6.Hardcore.Architecture;
 using Besm6.Hardcore.Loading;
 using Besm6.Hardcore.Machine;
 
@@ -10,10 +9,15 @@ const long DefaultLimit = 20_000_000;
 
 string? jobPath = null;
 long limit = DefaultLimit;
+bool guestClock = false;
 for (int i = 0; i < args.Length; i++)
 {
     string a = args[i];
-    if (a == "--limit" && i + 1 < args.Length &&
+    if (a == "--guest-clock")
+    {
+        guestClock = true;
+    }
+    else if (a == "--limit" && i + 1 < args.Length &&
         long.TryParse(args[++i], out long parsedLimit))
     {
         limit = parsedLimit;
@@ -31,14 +35,14 @@ for (int i = 0; i < args.Length; i++)
 
 if (jobPath == null)
 {
-    Console.Error.WriteLine("Usage: Besm6.Hardcore <job.dub> [--limit N]");
+    Console.Error.WriteLine("Usage: Besm6.Hardcore <job.dub> [--limit N] [--guest-clock]");
     return 2;
 }
 
 try
 {
     var machine = new HardcoreMachine();
-    var loader = new DubnaLoader(machine) { InstructionLimit = limit };
+    var loader = new DubnaLoader(machine) { InstructionLimit = limit, GuestClockEnabled = guestClock };
     var r = loader.RunJob(jobPath);
 
     if (r.Error != null)

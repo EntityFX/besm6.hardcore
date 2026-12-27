@@ -71,16 +71,7 @@ public static class CosyCodec
         switch (val >> 8)
         {
             case 0x00:
-                if (val < 0x80) return Tab0[val];
-                switch (val)
-                {
-                    case 0x0a: return 0x0a;
-                    case 0x0e: return 0x0e;
-                    case 0x0f: return 0x0f;
-                    case 0x1f: return 0x1f;
-                    case 0x19: return 0x19;
-                }
-                return 0;
+                return val < 0x80 ? Tab0[val] : (byte)0;
             case 0x04:
                 return CyrillicToKoi7((byte)val);
             case 0x20:
@@ -89,7 +80,6 @@ public static class CosyCodec
                     case 0x2015: return 0x25;
                     case 0x2018: return 0x20;
                     case 0x2019: return 0x33;
-                    case 0x2228: return 0x0a;
                     case 0x2032: return 0x32;
                     case 0x203e: return 0x5c;
                 }
@@ -101,104 +91,57 @@ public static class CosyCodec
                     case 0x2228: return 0x36;
                     case 0x2260: return 0x30;
                     case 0x2261: return 0x35;
-                    case 0x2a7d: return 0x16;
-                    case 0x2a7e: return 0x17;
                     case 0x2283: return 0x34;
                 }
                 return 0;
             case 0x21:
-                if (val == 0x2191) return 0x26;
-                return 0;
+                return val == 0x2191 ? (byte)0x26 : (byte)0;
             case 0x23:
-                if (val == 0x23e8) return 0x27;
-                return 0;
+                return val == 0x23e8 ? (byte)0x27 : (byte)0;
+            case 0x25:
+                return val == 0x25c7 ? (byte)0x37 : (byte)0;
             default:
-                break;
+                return 0;
         }
-        if (val == 0x00b0) return 0x31;
-        if (val == 0x00d7) return 0x06;
-        if (val == 0x00f7) return 0x3a;
-        if (val == 0x2260) return 0x30;
-        if (val == 0x25c7) return 0x37;
-        return 0;
     }
 
     private static byte CyrillicToKoi7(byte b)
     {
         switch (b)
         {
-            case 0x01: return (byte)'E';
-            case 0x04: return (byte)'E';
-            case 0x06: return (byte)'I';
-            case 0x07: return (byte)'I';
-            case 0x10: return (byte)'A';
-            case 0x11: return 0x62;
-            case 0x12: return (byte)'B';
-            case 0x13: return 0x67;
-            case 0x14: return 0x64;
-            case 0x15: return (byte)'E';
-            case 0x16: return 0x76;
-            case 0x17: return 0x7a;
-            case 0x18: return 0x69;
-            case 0x19: return 0x6a;
-            case 0x1a: return (byte)'K';
-            case 0x1b: return 0x6c;
-            case 0x1c: return (byte)'M';
-            case 0x1d: return (byte)'H';
-            case 0x1e: return (byte)'O';
-            case 0x1f: return 0x70;
-            case 0x20: return (byte)'P';
-            case 0x21: return (byte)'C';
-            case 0x22: return (byte)'T';
-            case 0x23: return (byte)'Y';
-            case 0x24: return 0x66;
-            case 0x25: return (byte)'X';
-            case 0x26: return 0x63;
-            case 0x27: return 0x7e;
-            case 0x28: return 0x7b;
-            case 0x29: return 0x7d;
-            case 0x2a: return 0x05;
-            case 0x2b: return 0x79;
-            case 0x2c: return 0x78;
-            case 0x2d: return 0x7c;
-            case 0x2e: return 0x60;
-            case 0x2f: return 0x71;
-            case 0x30: return (byte)'A';
-            case 0x31: return 0x62;
-            case 0x32: return (byte)'B';
-            case 0x33: return 0x67;
-            case 0x34: return 0x64;
-            case 0x35: return (byte)'E';
-            case 0x36: return 0x76;
-            case 0x37: return 0x7a;
-            case 0x38: return 0x69;
-            case 0x39: return 0x6a;
-            case 0x3a: return (byte)'K';
-            case 0x3b: return 0x6c;
-            case 0x3c: return (byte)'M';
-            case 0x3d: return (byte)'H';
-            case 0x3e: return (byte)'O';
-            case 0x3f: return 0x70;
-            case 0x40: return (byte)'P';
-            case 0x41: return (byte)'C';
-            case 0x42: return (byte)'T';
-            case 0x43: return (byte)'Y';
-            case 0x44: return 0x66;
-            case 0x45: return (byte)'X';
-            case 0x46: return 0x63;
-            case 0x47: return 0x7e;
-            case 0x48: return 0x7b;
-            case 0x49: return 0x7d;
-            case 0x4a: return 0x05;
-            case 0x4b: return 0x79;
-            case 0x4c: return 0x78;
-            case 0x4d: return 0x7c;
-            case 0x4e: return 0x60;
-            case 0x4f: return 0x71;
-            case 0x51: return (byte)'E';
-            case 0x54: return (byte)'E';
-            case 0x56: return (byte)'I';
-            case 0x57: return (byte)'I';
+            case 0x01: case 0x04: case 0x15: case 0x35: case 0x51: case 0x54: return (byte)'E';
+            case 0x06: case 0x07: case 0x56: case 0x57: return (byte)'I';
+            case 0x10: case 0x30: return (byte)'A';
+            case 0x11: case 0x31: return 0x62;
+            case 0x12: case 0x32: return (byte)'B';
+            case 0x13: case 0x33: return 0x67;
+            case 0x14: case 0x34: return 0x64;
+            case 0x16: case 0x36: return 0x76;
+            case 0x17: case 0x37: return 0x7a;
+            case 0x18: case 0x38: return 0x69;
+            case 0x19: case 0x39: return 0x6a;
+            case 0x1a: case 0x3a: return (byte)'K';
+            case 0x1b: case 0x3b: return 0x6c;
+            case 0x1c: case 0x3c: return (byte)'M';
+            case 0x1d: case 0x3d: return (byte)'H';
+            case 0x1e: case 0x3e: return (byte)'O';
+            case 0x1f: case 0x3f: return 0x70;
+            case 0x20: case 0x40: return (byte)'P';
+            case 0x21: case 0x41: return (byte)'C';
+            case 0x22: case 0x42: return (byte)'T';
+            case 0x23: case 0x43: return (byte)'Y';
+            case 0x24: case 0x44: return 0x66;
+            case 0x25: case 0x45: return (byte)'X';
+            case 0x26: case 0x46: return 0x63;
+            case 0x27: case 0x47: return 0x7e;
+            case 0x28: case 0x48: return 0x7b;
+            case 0x29: case 0x49: return 0x7d;
+            case 0x2a: case 0x4a: return 0x05;
+            case 0x2b: case 0x4b: return 0x79;
+            case 0x2c: case 0x4c: return 0x78;
+            case 0x2d: case 0x4d: return 0x7c;
+            case 0x2e: case 0x4e: return 0x60;
+            case 0x2f: case 0x4f: return 0x71;
             default: return 0;
         }
     }

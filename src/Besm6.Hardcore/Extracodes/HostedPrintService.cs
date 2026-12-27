@@ -235,9 +235,8 @@ internal sealed class HostedPrintService
         return (long)_memory.Read((uint)addr).Value;
     }
 
-    public void E64(uint aex)
+    public void E64()
     {
-        _ = aex;
         int addr = (int)(_cpu.GetM(M14) & 0x7FFF);
         E64Full(addr);
     }
@@ -245,9 +244,7 @@ internal sealed class HostedPrintService
     private void E64Full(int aex)
     {
         var cpu = _cpu;
-        if (aex == 0)
-            return;
-        if (aex == 1)
+        if (aex <= 1)
             return;
         int ctlAddr = aex;
         long ptrWord = MemRead(ctlAddr);
