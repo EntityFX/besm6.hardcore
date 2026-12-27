@@ -3,6 +3,7 @@
 // экстракоды через supervisor-векторы, устройства; .dub подаётся как
 // карточный дек). Подробности см. в SDD.md, раздел 12.
 
+using System.Collections.Concurrent;
 using Besm6.Hardcore.Loading;
 using Besm6.Hardcore.Machine;
 
@@ -13,6 +14,7 @@ long? parsedLimit = null;
 bool noCard = false;
 string? printerOut = null;
 string? mediaDir = null;
+string? inputFile = null;
 for (int i = 0; i < args.Length; i++)
 {
     string a = args[i];
@@ -32,6 +34,10 @@ for (int i = 0; i < args.Length; i++)
     {
         mediaDir = args[++i];
     }
+    else if (a == "--input" && i + 1 < args.Length)
+    {
+        inputFile = args[++i];
+    }
     else if (a == "--limit" && i + 1 < args.Length &&
         long.TryParse(args[++i], out long parsedLimitValue))
     {
@@ -50,8 +56,26 @@ for (int i = 0; i < args.Length; i++)
 
 if (jobPath == null && !noCard)
 {
-    Console.Error.WriteLine("Usage: Besm6.Hardcore <deck.dub> [--limit N] [--no-card] [--printer-out FILE] [--media-dir DIR]");
+    Console.Error.WriteLine("Usage: Besm6.Hardcore <deck.dub> [--limit N] [--input FILE|-] [--no-card] [--printer-out FILE] [--media-dir DIR]");
     return 2;
+}
+
+Func<string?>? readInput = null;
+if (inputFile == "-")
+{
+    var stdinLines = new ConcurrentQueue<string>();
+    var reader = new Thread(() =>
+    {
+        string? line;
+        while ((line = Console.In.ReadLine()) != null) stdinLines.Enqueue(line);
+    }) { IsBackground = true };
+    reader.Start();
+    readInput = () => stdinLines.TryDequeue(out string? line) ? line : null;
+}
+else if (!string.IsNullOrWhiteSpace(inputFile))
+{
+    var queue = new Queue<string>(File.ReadAllLines(inputFile));
+    readInput = () => queue.Count > 0 ? queue.Dequeue() : null;
 }
 
 try
@@ -59,7 +83,7 @@ try
     long budget = parsedLimit ?? NativeOsBootSession.DefaultInstructionBudget;
     var machine = HardcoreMachine.CreateNativeOs();
     var loader = new DubnaLoader(machine);
-    var result = loader.RunNativeOs(jobPath, noCard, budget, mediaDir);
+    var result = loader.RunNativeOs(jobPath, noCard, budget, mediaDir, readInputLine: readInput);
     var session = loader.NativeSession;
     if (session is not null)
     {

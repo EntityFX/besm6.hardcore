@@ -46,6 +46,10 @@ public sealed class NativeOsOptions
     public string PrinterReadyLine { get; init; } = "A1P";
     public string CardJobLine { get; init; } = "01В";
     public string OfflineLine { get; init; } = "T";
+    /// <summary>Источник строк консольного ввода для программы задания (null — нет ввода).</summary>
+    public Func<string?>? ReadInputLine { get; init; }
+    /// <summary>Задержка на символ при подаче консольного ввода, в функциональных тиках.</summary>
+    public ulong InputCharTicks { get; init; } = 1_000;
 }
 
 /// <summary>
@@ -316,6 +320,14 @@ public sealed class NativeOsBootSession
                 CompleteJob(_preparedInstructions + total, failed: true, "Card job timed out.");
                 _operatorState = 6;
                 return true;
+            case 5:
+                if (_io.IsConsoleInputIdle && _io.IsSerialIdle &&
+                    _options.ReadInputLine?.Invoke() is { } inputLine)
+                {
+                    Boot.TypeConsoleLine(inputLine, 0, _options.InputCharTicks);
+                    Boot.TypeLine(inputLine);
+                }
+                break;
         }
         return false;
     }

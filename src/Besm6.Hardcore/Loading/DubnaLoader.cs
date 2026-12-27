@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Besm6.Hardcore.Machine;
 
 namespace Besm6.Hardcore.Loading;
@@ -18,12 +19,28 @@ public sealed class DubnaLoader
     /// <summary>Последний нативный сеанс OS Dubna (для вывода устройств/диагностики).</summary>
     public NativeOsBootSession? NativeSession { get; private set; }
 
+    private static readonly Regex HostOnlyCard = new(
+        @"^\s*\*\s*(call|disc|file|tape|library|trans-main|end\s+record|record|overlay|from|time|express|libra|table|liblist|take|copy)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Карты старого hosted-загрузчика (монтаж лент/файлов, overlay, вызов библиотек) не являются
+    /// командами карточной ОС и приводят к её ожиданию; при подаче дека в OS Dubna они отбрасываются.
+    /// </summary>
+    internal static string FilterHostOnlyCards(string deckText)
+    {
+        string normalized = deckText.Replace("\r\n", "\n").Replace('\r', '\n');
+        var kept = normalized.Split('\n').Where(line => !HostOnlyCard.IsMatch(line));
+        return string.Join("\n", kept);
+    }
+
     /// <summary>
     /// Загрузить ОС Dubna на supervisor CPU и подать текстовый .dub-дек как
     /// карточное задание (либо только дойти до планировщика при noCard).
     /// </summary>
     public LoadResult RunNativeOs(string? deckPath, bool noCard = false, long instructionLimit = 0,
-        string? mediaDirectory = null, Action<NativeOsProgress>? progress = null)
+        string? mediaDirectory = null, Action<NativeOsProgress>? progress = null,
+        Func<string?>? readInputLine = null, ulong inputCharTicks = 1_000)
     {
         if (_machine.NativeIo is null)
             throw new InvalidOperationException("Native OS path requires a supervisor HardcoreMachine.");
@@ -31,7 +48,7 @@ public sealed class DubnaLoader
         string name = "deck";
         if (!noCard && deckPath is not null)
         {
-            deckText = File.ReadAllText(deckPath);
+            deckText = FilterHostOnlyCards(File.ReadAllText(deckPath));
             name = Path.GetFileName(deckPath);
         }
         long budget = instructionLimit > 0 ? instructionLimit : NativeOsBootSession.DefaultInstructionBudget;
@@ -41,7 +58,10 @@ public sealed class DubnaLoader
             DeckName = name,
             RunCardJob = noCard || deckText is null ? false : true,
             InstructionBudget = budget,
+            CardJobTimeoutInstructions = budget,
             MediaDirectory = mediaDirectory,
+            ReadInputLine = readInputLine,
+            InputCharTicks = inputCharTicks,
         };
         var session = NativeOsBootSession.Create(_machine, options);
         NativeSession = session;
