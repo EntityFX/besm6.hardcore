@@ -122,11 +122,13 @@ public sealed partial class SupervisorIoController : ISupervisorIo
     {
         uint port = address & 0x8FF;
         if (_seenRead is not null && _seenRead.Add(port)) Console.Error.WriteLine($"[devr] {port}");
+        if (Environment.GetEnvironmentVariable("BESM6_TRACE_MG") is not null && port is (>= 2115 and <= 2118))
+            Console.Error.WriteLine($"[mg-read] port={port} val={MgState((int)(port - 2115)):X}");
         return port switch
         {
             2048 => new(0),
             2051 or 2052 => new(_channels[port - 2051].Status),
-            2058 => new(0), // ES-5017 not attached
+            2058 => new((ulong)(uint)EsCountRegister()), // ES-5017 words read by last exchange
             2060 or 2061 => new(0), // paper tape readers absent
             2072 => new(_peripheral & 0xFFF000),
             2073 => new(_ready),
@@ -136,10 +138,10 @@ public sealed partial class SupervisorIoController : ISupervisorIo
             2104 or 2105 => new(EsStatusNotReady), // АЦПУ ЕС not attached
             2112 => new(_serialIn),
             2114 => new(_ready2),
-            2115 or 2116 or 2117 or 2118 => new(_mgStatus[port - 2115]), // MG controllers (offline)
+            2115 or 2116 or 2117 or 2118 => new(MgState((int)(port - 2115))), // MG controllers
             2119 => new(0),
-            2125 => new(0),
-            2127 => new(0),
+            2125 => new((ulong)(uint)EsStatusRegister()),
+            2127 => new((ulong)(uint)EsErrorsRegister()),
             2147 => new(0),
             2152 => ReadVuRegister(0),
             2155 => new(1UL << 19), // clc_status: plotter absent
@@ -165,7 +167,7 @@ public sealed partial class SupervisorIoController : ISupervisorIo
             case 0: break; // momentary printer solenoid release
             case 1: case 2: TransferDrum((int)port - 1, command); break;
             case 3: case 4: SetupDisk((int)port - 3, command); break;
-            case 5: case 6: MgIo((int)port - 5, command); break;
+            case 5: case 6: MgIo((int)port - 3, command); break;
             case 8: case 9: break; // paper tape reader absent
             case 12: case 13: ControlPrinter((int)port - 12, command & 15); break;
             case 104: case 105: ControlCardReader((int)port - 104, command & 0x1F); break;
@@ -182,7 +184,7 @@ public sealed partial class SupervisorIoController : ISupervisorIo
             case 107: ClearMuxInterface(); break;
             case 124: case 125: PrintConsole((int)port - 124, (byte)command); break;
             case 127: _panelTableau = command & 0xFFFFFF; break;
-            case 97: break; // MG format (no tapes attached)
+            case 97: MgFormat(command); break; // MG format
             case 99: break; // mux_send
             case 108: case 109: break; // card punch absent
             case >= 112 and <= 119: break; // card punch write absent
@@ -204,28 +206,6 @@ public sealed partial class SupervisorIoController : ISupervisorIo
 
     private static ProcessorException UnimplementedDevice(uint address) =>
         new($"Unimplemented supervisor device address: octal {Convert.ToString(address, 8)}.");
-
-    // ─── Minimal MG3..MG6 state (no tape media attached) ─────────────────
-    private static readonly uint[] _mgOfflineMasks = [4, 4, 4, 2];
-    private readonly uint[] _mgStatus = [0xFF00, 0xFF00, 0xFF00, 0xFF00];
-    private uint _mgFail;
-
-    private void MgIo(int controller, uint op)
-    {
-        _ = op;
-        _mgFail &= ~_mgOfflineMasks[controller];
-    }
-
-    private void MgCtl(int unit, uint op)
-    {
-        if ((uint)unit >= 32) return;
-        int controller = unit >> 3;
-        if (op == 0x800000) return; // clear interrupt
-        if ((op & 0x800000) != 0)
-            throw new ProcessorException("Clearing tape interrupts combined with another operation.");
-        // No tape attached: reference sets the controller failure bit.
-        _mgFail |= _mgOfflineMasks[controller];
-    }
 
     private Word48 ReadPanelTableau() => new(_panelTableau);
 

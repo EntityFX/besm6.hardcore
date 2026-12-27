@@ -1,7 +1,7 @@
 # Независимый научный обзор минимальной реализации БЭСМ-6 «Hardcore»
 
 **Дата:** 27 декабря 2026  
-**Объект:** корень репозитория (C#/.NET 8, `src/Besm6.Hardcore/`, `examples/`, документация)  
+**Объект:** `hardcore/` (C#/.NET 8, `src/Besm6.Hardcore/`, `examples/`, документация)  
 **Сверка:** основной репозиторий `src/Besm6.*` (эталонный `besm6.dll` и исходники `Besm6.Architecture`, `Besm6.Processor`, `Besm6.Runtime`)  
 **Характер обзора:** независимый критический обзор с собственными прогонами, дифференциальной проверкой и временными harness-ами вне репозитория  
 **Вердикт:** **удовлетворён с оговорками** — для сознательно минимальной реализации (MVP) в заявленных границах.
@@ -49,7 +49,7 @@
    `main` нет каталогов `tests/` или `.github/`; доказательства в `REVIEW.md`/`PROCESSOR_REVIEW.md`
    одноразовые (это признаёт и сам `REVIEW.md` §8). Для научной воспроизводимости это главный
    инженерный пробел.
-5. **Локальный снимок не самодостаточен:** в локальном снимке нет `tapes/`, `LICENSE`, `.gitignore` и
+5. **Локальный снимок не самодостаточен:** в `hardcore/` нет `tapes/`, `LICENSE`, `.gitignore` и
    расширенного набора примеров; toolchain работает только потому, что поиск лент поднимается вверх
    от CWD и находит родительский `tapes/`, а примеры берутся из родительского `examples/`. В
    удалённом репозитории `EntityFX/besm6.hardcore` (проверено через GitHub API) `tapes/`, `LICENSE`
@@ -135,10 +135,10 @@ dotnet build hardcore\Besm6.Hardcore.sln -c Release
 
 | Задание | exit | мс (CLI) | Вывод | inst | K | Календарь, нс | =эталон |
 |---|---:|---:|---|---:|---|---:|---|
-| `examples/hello.dub` | 0 | 130 | `HELLO` (6 б) | 9 | 0205 | 6 600 | да |
-| `examples/sum.dub` | 0 | 104 | `SUM10` (6 б) | 41 | 020C | 12 300 | да |
-| `examples/max.dub` | 0 | 115 | `MAX7` (5 б) | 25 | 020F | 9 500 | да |
-| `examples/raw.dub` | 0 | 99 | `RAW` (4 б) | 3 | 0202 | 5 400 | да |
+| `hardcore/examples/hello.dub` | 0 | 130 | `HELLO` (6 б) | 9 | 0205 | 6 600 | да |
+| `hardcore/examples/sum.dub` | 0 | 104 | `SUM10` (6 б) | 41 | 020C | 12 300 | да |
+| `hardcore/examples/max.dub` | 0 | 115 | `MAX7` (5 б) | 25 | 020F | 9 500 | да |
+| `hardcore/examples/raw.dub` | 0 | 99 | `RAW` (4 б) | 3 | 0202 | 5 400 | да |
 | `examples/fortran.dub` | 0 | 548 | `HELLO, WORLD!` и листинг (2502 б) | 1 365 276 | 0118 | 236 656 300 | да |
 | `examples/algol.dub` | 0 | 573 | `HELLO, WORLD!` и листинг (1454 б) | 787 665 | 0118 | 136 532 600 | да |
 | `examples/assem.dub` | 0 | 409 | `HELLO, WORLD!` и листинг (1302 б) | 880 205 | 0202 | 147 646 700 | да |
@@ -234,7 +234,7 @@ legacy-таблицы эталона. Она детерминирована и �
 
 ### 6.1 Независимость и зависимости
 
-- Отдельный проект `src/Besm6.Besm6.Hardcore.csproj` (`net8.0`,
+- Отдельный проект `hardcore/src/Besm6.Hardcore/Besm6.Hardcore.csproj` (`net8.0`,
   `Nullable enable`, `ImplicitUsings enable`); **нет** `ProjectReference`, `PackageReference`,
   ссылок на `src/Besm6.*`; все `using` — только `System.*` и `Besm6.Hardcore.*`.
 - Внешние NuGet-пакеты отсутствуют; используется только BCL.
@@ -298,7 +298,7 @@ legacy-таблицы эталона. Она детерминирована и �
 
 ### 6.4 Тесты, CI, поставка
 
-- В локальном снимке нет `tests/`, `.github/`, `.gitignore`, `LICENSE`, `tapes/`.
+- В локальном `hardcore/` нет `tests/`, `.github/`, `.gitignore`, `LICENSE`, `tapes/`.
 - В удалённом дереве GitHub `main` есть `tapes/` (5 образов), `LICENSE` (MIT), `.gitignore`,
   расширенные `examples/` (включая `fortran/algol/assem/bemsh/dhrystone*.dub`), но **тоже нет**
   `tests/` и `.github/` (CI). Автотестов, запускаемых одной командой, нет.
@@ -446,7 +446,7 @@ legacy-таблицы эталона. Она детерминирована и �
 4. **Обеспечить самодостаточность поставки:** включить в публикуемый репозиторий `tapes/`,
    `LICENSE`, `.gitignore` (в GitHub `main` уже есть; локальный снимок надо синхронизировать) и
    указать в README, что без `tapes/` toolchain-задания не работают, а родительские
-   `examples/`/`tapes/` — не часть репозитория.
+   `examples/`/`tapes/` — не часть `hardcore/`.
 
 ### Желательно
 

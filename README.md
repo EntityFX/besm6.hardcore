@@ -73,11 +73,11 @@
 - собственная компиляция Fortran/Algol/Pascal на хосте: её выполняют гостевые
   компиляторы внутри OS Dubna при карточном задании;
 - hosted-деки (`bemsh.dub`, Pascal `dhrystone.dub`, `dhrystone-forex.dub`) не
-  предназначены для нативной карточной ОС и в `examples/` не входят.
+  предназначены для нативной карточной ОС и в `hardcore/examples/` не входят.
 
 ## Сборка и запуск
 
-Из корня репозитория (медиа лежит в `media/os-dubna/`):
+Из каталога `hardcore/` (медиа лежит в `hardcore/media/os-dubna/`):
 
 ```bash
 cd hardcore
@@ -92,9 +92,9 @@ dotnet run --project src/Besm6.Hardcore -c Release -- --no-card
 Из корня репозитория:
 
 ```bash
-dotnet build Besm6.Hardcore.sln -c Release
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/hello.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/fortran.dub
+dotnet build hardcore/Besm6.Hardcore.sln -c Release
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/hello.dub
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/fortran.dub
 ```
 
 Нативный путь включён по умолчанию; `--native-os` / `--os` оставлены совместимыми
@@ -115,7 +115,7 @@ dotnet run --project src/Besm6.Hardcore -c Release -- examples/fortran.dub
   `tests/Besm6.Hardcore.Checks`: Word48/InstructionCodec/Alu/HardwareTimeline,
   supervisor-векторы, 128K-память RP/RZ/панель/faults, MinimalAssembler, нативные
   загрузки OS Dubna и Dhrystone. CI: `.github/workflows/ci.yml`.
-- Актуальный объём кода — см. подсчёт файлов `src/Besm6.**/*.cs` (число строк
+- Актуальный объём кода — см. подсчёт файлов `src/Besm6.Hardcore/**/*.cs` (число строк
   здесь намеренно не фиксируется).
 
 ## Трассируемость требований

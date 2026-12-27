@@ -164,7 +164,14 @@ public sealed class SupervisorControl : ISupervisorControl
     public void EnterExtracode(uint opcode, uint effectiveAddress, uint returnWord)
     {
         TraceEntry("extracode", opcode);
-        if (Environment.GetEnvironmentVariable("BESM6_TRACE_XC") is not null) Console.Error.WriteLine($"[xc] {opcode:X2}");
+        if (Environment.GetEnvironmentVariable("BESM6_TRACE_XC") is not null)
+        {
+            Console.Error.WriteLine($"[xc] {opcode:X2}");
+            if (Environment.GetEnvironmentVariable("BESM6_TRACE_E57") is not null && opcode == 0x2F)
+                Console.Error.WriteLine($"[e57] A={_state.A.Value:X} ea={effectiveAddress:X} rw={returnWord:X} M13={_state.M[13]:X} M15={_state.M[15]:X} K={_state.K:X}");
+            if (Environment.GetEnvironmentVariable("BESM6_TRACE_E57") is not null && opcode == 0x38)
+                Console.Error.WriteLine($"[e70] A={_state.A.Value:X} ea={effectiveAddress:X} M13={_state.M[13]:X} K={_state.K:X}");
+        }
         uint vector = opcode switch
         {
             >= 0x28 and <= 0x3F => 0x140 + opcode,

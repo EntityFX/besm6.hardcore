@@ -294,6 +294,9 @@ public sealed class MappedMemory : IMappedSupervisorMemory
 
     private Word48 ReadOperandCore(uint address)
     {
+        if (Environment.GetEnvironmentVariable("BESM6_TRACE_SYS") is not null &&
+            ((address >= 0x28 && address <= 0x2F) || (address >= 0x30 && address <= 0x37)))
+            Console.Error.WriteLine($"[sysread] A={address:X} V={PhysicalMemory.ReadRaw(address).Data.Value:X}");
         var request = new MemoryRequestAddress(address, AssignmentBlocked);
         ResolvedMemoryAddress resolved;
         try

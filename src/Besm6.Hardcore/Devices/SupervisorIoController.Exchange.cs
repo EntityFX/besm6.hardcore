@@ -151,7 +151,7 @@ public sealed partial class SupervisorIoController
             }
             channel.Unit = index * 32 + channel.Group * 8 + BitOperations.Log2(mask);
             if (Environment.GetEnvironmentVariable("BESM6_TRACE_IO") is not null)
-                Console.Error.WriteLine($"[disk-unit] ch={index} unit={channel.Unit} exists={SelectedDisk(channel) is not null}");
+                Console.Error.WriteLine($"[disk-unit] ch={index} cmd=0{Convert.ToString(command, 8)} grp={channel.Group} mask={mask} unit={channel.Unit} exists={SelectedDisk(channel) is not null}");
             if (SelectedDisk(channel) is null) _diskErrors |= FailureMask(index);
             RaiseInterrupts(ReadyMask(index));
         }

@@ -30,7 +30,7 @@ public sealed class DubnaLoader
     internal static string FilterHostOnlyCards(string deckText)
     {
         string normalized = deckText.Replace("\r\n", "\n").Replace('\r', '\n');
-        var kept = normalized.Split('\n').Where(line => !HostOnlyCard.IsMatch(line));
+        var kept = normalized.Split('\n');
         return string.Join("\n", kept);
     }
 

@@ -10,7 +10,7 @@
 > [SDD.md](SDD.md), [ARCHITECTURE.md](ARCHITECTURE.md) и [AGENTS.md](AGENTS.md).
 
 **Дата:** 27 декабря 2026
-**Объект:** `src/Besm6.` (независимая кодовая база, ~6 200 строк C#, 50 файлов)
+**Объект:** `hardcore/src/Besm6.Hardcore/` (независимая кодовая база, ~6 200 строк C#, 50 файлов)
 **Документы-основания:** [SDD.md](SDD.md), [ARCHITECTURE.md](ARCHITECTURE.md)
 **Статус:** исторический снимок MVP (на дату ревью); замечания касаются границ MVP и объёма кода
 
@@ -35,7 +35,7 @@
 
 | Область | Проверка | Результат |
 |---|---|---|
-| Сборка | `dotnet build Besm6.Hardcore.sln -c Release` | 0 ошибок, 0 предупреждений |
+| Сборка | `dotnet build hardcore/Besm6.Hardcore.sln -c Release` | 0 ошибок, 0 предупреждений |
 | Приёмочные примеры | `hello.dub`, `sum.dub`, `max.dub`, `raw.dub` на минимальном и эталонном CLI | Вывод совпал: `HELLO`, `SUM10`, `MAX7`, `RAW` |
 | Ядро (АЛУ + команды) | 23 `.dub`-программы: сравнение вывода, регистров `K/H/A/Y/R/C/CActive/M/EA` и дампа 32К памяти с эталоном | 0 расхождений |
 | АЛУ побитово | 30 000 случайных наборов на операцию `Add/AddExponent/ChangeSign/Multiply/Divide/Shift/NormalizeAndRound`; 100 000 на `Pack/Unpack/Count/HighestBit`; 20 000 на `Word48` | 0 расхождений |
@@ -47,7 +47,7 @@
 | Прогон всех `.dub` репозитория | 214 файлов через минимальный CLI с таймаутом, классификация и сверка с эталоном | 0 зависаний; расхождений с эталоном в границах MVP нет (см. ниже) |
 
 **Прогон всех `.dub` (214 файлов).** Категории:
-- **OK — 7:** 4 примера `examples` (`HELLO`, `MAX7`, `RAW`, `SUM10`) и 3 файла
+- **OK — 7:** 4 примера `hardcore/examples` (`HELLO`, `MAX7`, `RAW`, `SUM10`) и 3 файла
   `tests/Besm6.Integration.Tests/raw` (`hello.dub` → `HI`, `hello-assem.dub` и `io.dub` — без
   вывода); вывод совпал с эталоном.
 - **Штатный отказ MVP — 153 toolchain** (`*execute` → `NotSupportedException` о MONSYS) и

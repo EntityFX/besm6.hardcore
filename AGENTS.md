@@ -36,42 +36,42 @@ Minimal, self-contained C#/.NET 8 emulator of the Soviet **BESM-6** computer.
 
 | Path | Responsibility |
 |---|---|
-| `src/Besm6.Architecture/` | `Word48`, `MantissaExponent`, `MemoryWord50`, `Opcode`, `InstructionCodec`, supervisor contracts/state |
-| `src/Besm6.Arithmetic/` | ALU facade + additive/multiplicative/shift/normalization operations |
-| `src/Besm6.Cpu/` | `Processor` facade, `ProcessorState`, `SupervisorControl` |
-| `src/Besm6.Execution/` | fetch/decode/dispatch/finalize, per-group instruction executors, supervisor dispatch |
-| `src/Besm6.Memory/` | `MappedMemory` (128K supervisor / flat 32K), `PhysicalMemory` |
-| `src/Besm6.Timing/` | `HardwareTimeline`, `HardwareInstant`/`HardwareDuration`, `Besm6Timing` |
-| `src/Besm6.Devices/` | `SupervisorIoController`, `NativeEncoding` |
-| `src/Besm6.Loading/` | `DubnaLoader`, `NativeOsBootSession`, `NativeDubnaBoot`, `Pult`, `MinimalAssembler` |
-| `src/Besm6.Machine/` | `HardcoreMachine` (composition + run loop), `RunResult` |
-| `src/Besm6.Program.cs` | minimal CLI host: `<deck.dub> [--limit N] [--no-card] [--printer-out FILE] [--media-dir DIR]` |
+| `src/Besm6.Hardcore/Architecture/` | `Word48`, `MantissaExponent`, `MemoryWord50`, `Opcode`, `InstructionCodec`, supervisor contracts/state |
+| `src/Besm6.Hardcore/Arithmetic/` | ALU facade + additive/multiplicative/shift/normalization operations |
+| `src/Besm6.Hardcore/Cpu/` | `Processor` facade, `ProcessorState`, `SupervisorControl` |
+| `src/Besm6.Hardcore/Execution/` | fetch/decode/dispatch/finalize, per-group instruction executors, supervisor dispatch |
+| `src/Besm6.Hardcore/Memory/` | `MappedMemory` (128K supervisor / flat 32K), `PhysicalMemory` |
+| `src/Besm6.Hardcore/Timing/` | `HardwareTimeline`, `HardwareInstant`/`HardwareDuration`, `Besm6Timing` |
+| `src/Besm6.Hardcore/Devices/` | `SupervisorIoController`, `NativeEncoding` |
+| `src/Besm6.Hardcore/Loading/` | `DubnaLoader`, `NativeOsBootSession`, `NativeDubnaBoot`, `Pult`, `MinimalAssembler` |
+| `src/Besm6.Hardcore/Machine/` | `HardcoreMachine` (composition + run loop), `RunResult` |
+| `src/Besm6.Hardcore/Program.cs` | minimal CLI host: `<deck.dub> [--limit N] [--no-card] [--printer-out FILE] [--media-dir DIR]` |
 | `examples/` | Native card decks: `hello` (`HELLO`), `sum` (`SUM10`), `max` (`MAX7`), `raw` (`RAW`), `fortran`/`algol`/`assem`/`decks/hello`, `dhrystone-os` |
 | `media/os-dubna/` | Canonical OS Dubna disk/drum images |
 
-## Build and run (from repository root)
+## Build and run (from `hardcore/` or repository root)
 
 ```bash
-dotnet build Besm6.Hardcore.sln -c Release
+dotnet build hardcore/Besm6.Hardcore.sln -c Release
 
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/hello.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/sum.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/fortran.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/decks/hello.dub
-dotnet run --project src/Besm6.Hardcore -c Release -- examples/dhrystone-os.dub --printer-out out.txt
-dotnet run --project src/Besm6.Hardcore -c Release -- --no-card
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/hello.dub
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/sum.dub
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/fortran.dub
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/decks/hello.dub
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- hardcore/examples/dhrystone-os.dub --printer-out out.txt
+dotnet run --project hardcore/src/Besm6.Hardcore -c Release -- --no-card
 ```
 
-From the repository root use `examples/...` paths. Native path is default; `--native-os`/`--os`
+From `hardcore/` itself use `examples/...` paths. Native path is default; `--native-os`/`--os`
 are accepted aliases. Flags: `--limit N` (default 300 000 000; `0` = unlimited), `--no-card`
 (stop at planner prompt), `--printer-out FILE`, `--media-dir DIR`. `BESM6_OSDUBNA_IMAGES`
 overrides media location. `--guest-clock`, hosted MONSYS/toolchain and `tapes/` are gone.
 
 ## Required verification after any change
 
-0. From the repository root: `./verify.ps1` (or `./verify.sh`; `--fast` skips slow native toolchain/
+0. From `hardcore/`: `./verify.ps1` (or `./verify.sh`; `--fast` skips slow native toolchain/
    Dhrystone decks) runs the `tests/Besm6.Hardcore.Checks` suite; CI runs the same checks.
-1. `dotnet build Besm6.Hardcore.sln -c Release` — **0 errors,
+1. `dotnet build hardcore/Besm6.Hardcore.sln -c Release` (or from `hardcore/`) — **0 errors,
    0 warnings**.
 2. `examples/hello.dub` → `HELLO`; `sum.dub` → `SUM10`; `max.dub` → `MAX7`; `raw.dub` → `RAW`
    (all exit 0, native default without extra flags).

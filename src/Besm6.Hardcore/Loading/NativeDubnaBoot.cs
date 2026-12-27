@@ -96,6 +96,13 @@ public sealed class NativeDubnaBoot
         _io.AttachDiskImage(0, disk9Bytes, readOnly: false, allowZeroParityClass: true);
         _io.AttachDiskImage(24, disk9Bytes, readOnly: false, allowZeroParityClass: true);
         _io.AttachDiskImage(4, File.ReadAllBytes(disk11), readOnly: false, allowZeroParityClass: true);
+        string tapes = Path.Combine(mediaDirectory, "tapes");
+        string bemPath = Path.Combine(tapes, "bemsh.739.tap");
+        if (File.Exists(bemPath))
+        {
+            byte[] bemBytes = File.ReadAllBytes(bemPath);
+            for (int u = 0; u < 8; u++) _io.AttachTapeImage(u, bemBytes, readOnly: false);
+        }
     }
 
     public void PowerOn()

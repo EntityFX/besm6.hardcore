@@ -1,11 +1,11 @@
 # Ревью дизайна процессора БЭСМ-6 «Hardcore»
 
 **Дата:** 27 декабря 2026  
-**Объект:** `src/Besm6.` — `Cpu/`, `Execution/`, `Arithmetic/`, процессорные контракты `Architecture/`  
+**Объект:** `hardcore/src/Besm6.Hardcore/` — `Cpu/`, `Execution/`, `Arithmetic/`, процессорные контракты `Architecture/`  
 **Ограничения:** минимальный эмулятор без внешних зависимостей; поведение (команды, АЛУ, watchpoints E67, гостевые часы, toolchain/MONSYS) сохранено бит-в-бит.
 
 > **Примечание об актуальности.** Числа строк/файлов ниже — на дату ревью (см. актуальный подсчёт
-> в `src/Besm6.**/*.cs`). После ревью таблица `Besm6Timing` приведена к эталонной
+> в `src/Besm6.Hardcore/**/*.cs`). После ревью таблица `Besm6Timing` приведена к эталонной
 > legacy-таблице `Besm6.Runtime.Profiling.Besm6Timing` (100 нс/такт, вход экстракода 700 нс), поэтому
 > текущий прогон `dhrystone-dmips.dub --guest-clock` даёт `GUEST CPU SECONDS: 1.5400` и
 > `GUEST DMIPS: 1.847896` (модельные значения, совпадающие с эталонным CLI).
@@ -112,7 +112,7 @@
 ### Инкапсуляция, связность, сцепление, тестируемость
 - Состояние скрыто за `internal ProcessorState`; публичные контракты (`Processor`, `IAlu`, `IRegisters`, `IRegisterOps`, `IMemory`, `InstructionCodec`, `Word48`) не ломались; новые члены (`InstructionCodec.SelectHalf`, `Constants.*`) — аддитивны.
 - Сцепление `Execution → Cpu/Architecture` предсказуемо; `Arithmetic` использует `Cpu.ProcessorException` — общий тип ошибки, признано приемлемым для компактного проекта.
-- Тестируемость: проект остаётся CLI-ориентированным без тест-проекта в репозитории; при этом швы для юнит-тестов сохранены/упрощены (чистый `DebugWatch`, один `OpcodeFamilies.Of`, `InstructionCodec.SelectHalf`, `ExecutionFrame.SetEffectiveAddress`). Временным harness-ом вне репозитория проверены сценарии E67 (fetch/read/write watchpoint, fallback `xfer==0`, неверный режим), после проверки временные файлы удалены.
+- Тестируемость: проект остаётся CLI-ориентированным без тест-проекта в `hardcore/`; при этом швы для юнит-тестов сохранены/упрощены (чистый `DebugWatch`, один `OpcodeFamilies.Of`, `InstructionCodec.SelectHalf`, `ExecutionFrame.SetEffectiveAddress`). Временным harness-ом вне репозитория проверены сценарии E67 (fetch/read/write watchpoint, fallback `xfer==0`, неверный режим), после проверки временные файлы удалены.
 
 ---
 
@@ -164,11 +164,11 @@
 
 | Проверка | Результат |
 |---|---|
-| `dotnet build Besm6.Hardcore.sln -c Release` | 0 ошибок, 0 предупреждений |
-| `examples/hello.dub` | exit 0, `HELLO` |
-| `examples/sum.dub` | exit 0, `SUM10` |
-| `examples/max.dub` | exit 0, `MAX7` |
-| `examples/raw.dub` | exit 0, `RAW` |
+| `dotnet build hardcore/Besm6.Hardcore.sln -c Release` | 0 ошибок, 0 предупреждений |
+| `hardcore/examples/hello.dub` | exit 0, `HELLO` |
+| `hardcore/examples/sum.dub` | exit 0, `SUM10` |
+| `hardcore/examples/max.dub` | exit 0, `MAX7` |
+| `hardcore/examples/raw.dub` | exit 0, `RAW` |
 | Toolchain `examples/fortran.dub` | exit 0, содержит `HELLO, WORLD!` |
 | Toolchain `examples/algol.dub` | exit 0 |
 | Toolchain `examples/assem.dub` | exit 0 |

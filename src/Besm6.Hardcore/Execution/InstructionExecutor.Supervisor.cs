@@ -1,5 +1,6 @@
 using Besm6.Hardcore.Architecture;
 using Besm6.Hardcore.Cpu;
+using Besm6.Hardcore.Memory;
 
 namespace Besm6.Hardcore.Execution;
 
@@ -99,6 +100,13 @@ internal sealed partial class InstructionExecutor
         int reg = frame.Instruction.Register;
         uint ea = Constants.NormalizeAddress(frame.Address + _state.M[reg]);
 
+        if ((uint)opcode == 0x2F && Environment.GetEnvironmentVariable("BESM6_HOST_E57") is not null &&
+            supervisor.Io is Besm6.Hardcore.Devices.SupervisorIoController tapeIo &&
+            HandleHostE57(ref frame, ea, tapeIo))
+        {
+            frame.UpdateModificationRegister = false;
+            return InstructionOutcome.Continue;
+        }
         if (ExtracodeInstructionExecutor.CanExecute(opcode))
         {
             supervisor.EnterExtracode((uint)opcode, ea,
@@ -159,11 +167,15 @@ internal sealed partial class InstructionExecutor
                 }
                 else if ((ea & 0x800) != 0)
                 {
+                    if (Environment.GetEnvironmentVariable("BESM6_TRACE_IOR") is not null && ((ea & 0x8FF) is 2115 or 2117 or 2118))
+                        Console.Error.WriteLine($"[ior] K={_state.K:X} ea={ea:X} A={_state.A.Value:X}");
                     frame.A = io.ReadDevice(ea).Value;
                     _state.SetLogical();
                 }
                 else
                 {
+                    if (Environment.GetEnvironmentVariable("BESM6_TRACE_IOACC") is not null && (ea & 0x8FF) >= 64 && (ea & 0x8FF) <= 95)
+                        Console.Error.WriteLine($"[ioacc] K={_state.K:X} ea={ea:X} A={_state.A.Value:X}");
                     io.WriteDevice(ea, new Word48(frame.A));
                 }
             }
@@ -172,11 +184,15 @@ internal sealed partial class InstructionExecutor
                 var io = supervisor.Io ?? throw new NotSupportedException("No supervisor peripheral controller.");
                 if ((ea & 0x800) != 0)
                 {
+                    if (Environment.GetEnvironmentVariable("BESM6_TRACE_IOR") is not null && ((ea & 0x8FF) is 2115 or 2117 or 2118))
+                        Console.Error.WriteLine($"[ior33] K={_state.K:X} ea={ea:X} A={_state.A.Value:X}");
                     frame.A = io.ReadDevice(ea).Value;
                     _state.SetLogical();
                 }
                 else
                 {
+                    if (Environment.GetEnvironmentVariable("BESM6_TRACE_IOACC") is not null && (ea & 0x8FF) >= 64 && (ea & 0x8FF) <= 95)
+                        Console.Error.WriteLine($"[ioacc33] K={_state.K:X} ea={ea:X} A={_state.A.Value:X}");
                     io.WriteDevice(ea, new Word48(frame.A));
                 }
             }
@@ -237,5 +253,37 @@ internal sealed partial class InstructionExecutor
         }
 
         return Dispatch(ref frame);
+    }
+
+    private bool HandleHostE57(ref ExecutionFrame frame, uint ea, Besm6.Hardcore.Devices.SupervisorIoController io)
+    {
+        ulong a = _state.A.Value;
+        int m13 = (int)(_state.M[13] & 0x7F);
+        const long Assign = 1024, Release = 2048, Write = 64;
+        string? name = a == 0x929CF08636D9UL ? "bemsh.739" : null;
+        if (Environment.GetEnvironmentVariable("BESM6_TRACE_HOSTE57") is not null)
+            Console.Error.WriteLine($"[hoste57] A={a:X} ea={ea:X} M13={m13:X} name={name}");
+        if ((ea & Assign) != 0)
+        {
+            if (name is null) return false;
+            string? dir = Environment.GetEnvironmentVariable("BESM6_TAPE_DIR");
+            if (dir is null || !File.Exists(Path.Combine(dir, name + ".tap"))) return false;
+            var tape = new Besm6.Hardcore.Storage.TapeRecordImage(File.ReadAllBytes(Path.Combine(dir, name + ".tap")));
+            var zones = new List<MemoryWord50>();
+            while (tape.ReadForward(out byte[]? rec) == Besm6.Hardcore.Storage.TapeRecordStatus.Ok && rec is not null)
+                for (int i = 0; i < 1032; i++)
+                    zones.Add(new MemoryWord50(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(rec.AsSpan(i * 8, 8))));
+            const int hardUnit = 5;
+            io.AttachDisk(hardUnit, zones.ToArray(), readOnly: (ea & Write) == 0);
+            frame.A = (ulong)(24 + hardUnit);
+            return true;
+        }
+        if ((ea & Release) != 0) return false;
+        if (ea >= 8 && name is not null)
+        {
+            frame.A = 0;
+            return true;
+        }
+        return false;
     }
 }

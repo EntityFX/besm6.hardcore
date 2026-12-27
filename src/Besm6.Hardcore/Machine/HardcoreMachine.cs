@@ -84,6 +84,9 @@ public sealed class HardcoreMachine
     }
 
     private long _traceFrom = long.MaxValue;
+    private int _dumpAtKCount;
+    private bool _logKTriggered;
+    private int _logLeft;
     private ulong? _ringSignal;
     private readonly string?[] _ring = new string?[4096];
     private int _ringCount;
@@ -161,6 +164,32 @@ public sealed class HardcoreMachine
             uint stepK = Cpu.K;
             bool stepRight = Cpu.RightInstruction;
             uint stepM15 = Cpu.GetM(Constants.StackReg);
+            if (!_logKTriggered && Environment.GetEnvironmentVariable("BESM6_LOG_AT_K") is { } logK &&
+                stepK == Convert.ToUInt32(logK, 16))
+            {
+                _logKTriggered = true;
+                _logLeft = int.TryParse(Environment.GetEnvironmentVariable("BESM6_LOG_COUNT"), out int lc) ? lc : 400;
+                if (Environment.GetEnvironmentVariable("BESM6_MEM_RANGE") is { } range)
+                {
+                    string[] parts = range.Split('-');
+                    uint from = Convert.ToUInt32(parts[0], 16), to = Convert.ToUInt32(parts[1], 16);
+                    for (uint a = from; a < to; a++)
+                        Console.Error.WriteLine($"[mem {a:X4}] {Memory.PhysicalMemory.ReadRaw(a).Data.Value:X12} {Memory.PhysicalMemory.ReadRaw(a + 1).Data.Value:X12}");
+                }
+            }
+            if (_logLeft > 0)
+            {
+                string raw = "?";
+                try
+                {
+                    ulong w = AddressSpace.Fetch(stepK);
+                    uint half = InstructionCodec.SelectHalf(w, stepRight);
+                    raw = half.ToString("X6");
+                }
+                catch { }
+                Console.Error.WriteLine($"[log] {InstructionsExecuted} K={stepK:X} {(stepRight ? "R" : "L")} raw={raw} A={Cpu.A.Value:X12} C={Cpu.C:X} M13={Cpu.GetM(13):X} M14={Cpu.GetM(14):X} M15={stepM15:X}");
+                _logLeft--;
+            }
             if (InstructionsExecuted >= _traceFrom)
             {
                 string raw = "?";
@@ -200,6 +229,17 @@ public sealed class HardcoreMachine
                 else
                 {
                     Timeline.AdvanceTo(Timeline.Now + new HardwareDuration(cost));
+                }
+                if (Environment.GetEnvironmentVariable("BESM6_DUMP_AT_K") is { } dumpK &&
+                    Cpu.K == Convert.ToUInt32(dumpK, 16) &&
+                    (long.TryParse(Environment.GetEnvironmentVariable("BESM6_DUMP_K_AFTER"), out long afterDump) ? InstructionsExecuted >= afterDump : true))
+                {
+                    int want = int.TryParse(Environment.GetEnvironmentVariable("BESM6_DUMP_AT_K_HIT"), out int h) ? h : 1;
+                    _dumpAtKCount++;
+                    if (_dumpAtKCount == want)
+                    {
+                        DumpTrace();
+                    }
                 }
                 if (stop)
                 {
