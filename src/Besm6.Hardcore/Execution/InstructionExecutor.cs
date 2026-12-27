@@ -37,13 +37,9 @@ internal sealed class InstructionExecutor
         _state.K = Constants.NormalizeAddress(_state.K);
 
         ulong rawWord = _memory.Fetch(_state.K);
-        uint rawInstruction = _state.IsRightHalf
-            ? (uint)rawWord
-            : (uint)(rawWord >> 24);
-        rawInstruction &= 0xFFFFFFu;
+        uint rawInstruction = InstructionCodec.SelectHalf(rawWord, _state.IsRightHalf);
         DecodedInstruction instruction = InstructionCodec.DecodeHalf(rawInstruction);
-        if (!_state.IsRightHalf && _state.DebugFetchArmed &&
-            _state.TryDebugFetch(_state.K))
+        if (!_state.IsRightHalf && _state.Debug.TryFetch(_state, _state.K))
             return false;
 
         var frame = new ExecutionFrame
@@ -83,16 +79,15 @@ internal sealed class InstructionExecutor
 
     private InstructionOutcome Dispatch(ref ExecutionFrame frame)
     {
-        uint opcode = (uint)frame.Instruction.Opcode;
-        if (opcode <= (uint)Opcode.Ntr)
-            return _memoryInstructions.Execute(ref frame);
-        if (opcode is >= (uint)Opcode.Ati and <= (uint)Opcode.Op47)
-            return _indexInstructions.Execute(ref frame);
-        if (opcode >= (uint)Opcode.Utc)
-            return _controlInstructions.Execute(ref frame);
-        if (ExtracodeInstructionExecutor.CanExecute(frame.Instruction.Opcode))
-            return _extracodeInstructions.Execute(ref frame);
-        throw new ProcessorException($"Unknown instruction {opcode}");
+        Opcode opcode = frame.Instruction.Opcode;
+        return OpcodeFamilies.Of(opcode) switch
+        {
+            OpcodeFamily.Memory => _memoryInstructions.Execute(ref frame),
+            OpcodeFamily.Index => _indexInstructions.Execute(ref frame),
+            OpcodeFamily.Control => _controlInstructions.Execute(ref frame),
+            OpcodeFamily.Extracode => _extracodeInstructions.Execute(ref frame),
+            _ => throw new ProcessorException($"Unknown instruction {(uint)opcode}"),
+        };
     }
 
     private void AdvanceInstructionHalf()

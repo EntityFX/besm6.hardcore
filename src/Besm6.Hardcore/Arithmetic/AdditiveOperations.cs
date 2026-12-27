@@ -24,17 +24,17 @@ internal sealed class AdditiveOperations
 
         if (!negateA)
         {
-            if (!negateVal) { /* сложение */ }
-            else { word.Negate(); }
+            if (negateVal)
+                word.Negate();
+        }
+        else if (!negateVal)
+        {
+            a.Negate();
         }
         else
         {
-            if (!negateVal) { a.Negate(); }
-            else
-            {
-                if (a.IsNegative()) a.Negate();
-                if (!word.IsNegative()) word.Negate();
-            }
+            if (a.IsNegative()) a.Negate();
+            if (!word.IsNegative()) word.Negate();
         }
 
         MantissaExponent a1, a2;

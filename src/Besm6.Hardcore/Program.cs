@@ -5,7 +5,7 @@
 using Besm6.Hardcore.Loading;
 using Besm6.Hardcore.Machine;
 
-const long DefaultLimit = 20_000_000;
+const long DefaultLimit = 50_000_000;
 
 string? jobPath = null;
 long limit = DefaultLimit;

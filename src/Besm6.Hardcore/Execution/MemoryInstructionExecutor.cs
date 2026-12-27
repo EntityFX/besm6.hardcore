@@ -22,6 +22,10 @@ internal sealed class MemoryInstructionExecutor
 
     internal InstructionOutcome Execute(ref ExecutionFrame frame)
     {
+        int reg = frame.Instruction.Register;
+        uint addr = frame.Address;
+        uint[] m = _state.M;
+
         switch (frame.Instruction.Opcode)
         {
             case Opcode.Xta:
@@ -33,23 +37,10 @@ internal sealed class MemoryInstructionExecutor
             case Opcode.AMulX:
                 return ExecuteMultiply(ref frame);
             case Opcode.Ntr:
-                SetEffectiveAddress(ref frame, Addr(frame.Address + _state.M[frame.Instruction.Register]));
-                _state.R = frame.EffectiveAddress & 0x3Fu;
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
+                _state.R = frame.EffectiveAddress & Constants.RMask;
                 frame.RegistersInState = true;
                 return InstructionOutcome.Continue;
-            default:
-                return ExecuteOther(ref frame);
-        }
-    }
-
-    private InstructionOutcome ExecuteOther(ref ExecutionFrame frame)
-    {
-        int reg = frame.Instruction.Register;
-        uint addr = frame.Address;
-        uint[] m = _state.M;
-
-        switch (frame.Instruction.Opcode)
-        {
             case Opcode.Stx:
                 return ExecuteStx(ref frame);
             case Opcode.Mod:
@@ -64,14 +55,14 @@ internal sealed class MemoryInstructionExecutor
                 return ExecuteAdd(ref frame, true, true);
             case Opcode.Aax:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.A &= LoadWord(ref frame).Value;
                 frame.Y = 0;
                 _state.SetLogical();
                 break;
             case Opcode.Aex:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 ulong previousA = frame.A;
                 frame.A = previousA ^ LoadWord(ref frame).Value;
                 frame.Y = previousA;
@@ -81,33 +72,33 @@ internal sealed class MemoryInstructionExecutor
                 return ExecuteArx(ref frame);
             case Opcode.Avx:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 _alu.ChangeSign(((MemLoad(frame.EffectiveAddress) >> 40) & 1u) != 0);
                 Finish(ref frame, additive: true);
                 break;
             case Opcode.Aox:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.A |= LoadWord(ref frame).Value;
                 frame.Y = 0;
                 _state.SetLogical();
                 break;
             case Opcode.ADivX:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 _alu.Divide(LoadWord(ref frame));
                 Finish(ref frame, additive: false);
                 break;
             case Opcode.Apx:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.A = ProcessorBitOperations.Pack(frame.A, LoadWord(ref frame).Value);
                 frame.Y = 0;
                 _state.SetLogical();
                 break;
             case Opcode.Aux:
                 PrepareStack(addr, reg);
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.A = ProcessorBitOperations.Unpack(frame.A, LoadWord(ref frame).Value);
                 frame.Y = 0;
                 _state.SetLogical();
@@ -127,12 +118,12 @@ internal sealed class MemoryInstructionExecutor
             case Opcode.Xtr:
                 return ExecuteXtr(ref frame);
             case Opcode.Rte:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
-                frame.A = ((ulong)(_state.R & frame.EffectiveAddress & 0x7Fu)) << 41;
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
+                frame.A = ((ulong)(_state.R & frame.EffectiveAddress & Constants.ExponentMask)) << 41;
                 _state.SetLogical();
                 break;
             case Opcode.Yta:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 if (_state.IsLogical)
                 {
                     frame.A = frame.Y;
@@ -143,7 +134,7 @@ internal sealed class MemoryInstructionExecutor
                     frame.A = (frame.A & ~(ulong)Constants.Bits41) |
                               (frame.Y & (ulong)Constants.Bits40);
                     _state.A = Word48.FromInt48(frame.A);
-                    _alu.AddExponent((int)(frame.EffectiveAddress & 0x7Fu) - 64);
+                    _alu.AddExponent((int)(frame.EffectiveAddress & Constants.ExponentMask) - 64);
                     frame.A = _state.A.Value;
                     frame.Y = savedY;
                 }
@@ -159,8 +150,8 @@ internal sealed class MemoryInstructionExecutor
                 ExecuteExponentImmediate(ref frame, subtract: true);
                 break;
             case Opcode.Asn:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
-                _alu.Shift((int)(frame.EffectiveAddress & 0x7Fu) - 64);
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
+                _alu.Shift((int)(frame.EffectiveAddress & Constants.ExponentMask) - 64);
                 frame.RegistersInState = true;
                 _state.SetLogical();
                 break;
@@ -177,7 +168,7 @@ internal sealed class MemoryInstructionExecutor
         uint addr = frame.Address;
         int reg = frame.Instruction.Register;
         PrepareStack(addr, reg);
-        SetEffectiveAddress(ref frame, Addr(addr + _state.M[reg]));
+        frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + _state.M[reg]));
         int exponent = (int)(MemLoad(frame.EffectiveAddress) >> 41);
         _alu.AddExponent(direction > 0 ? exponent - 64 : 64 - exponent);
         Finish(ref frame, additive: false);
@@ -185,9 +176,9 @@ internal sealed class MemoryInstructionExecutor
 
     private void ExecuteExponentImmediate(ref ExecutionFrame frame, bool subtract)
     {
-        SetEffectiveAddress(ref frame,
-            Addr(frame.Address + _state.M[frame.Instruction.Register]));
-        int exponent = (int)(frame.EffectiveAddress & 0x7Fu);
+        frame.SetEffectiveAddress(_state,
+            Constants.NormalizeAddress(frame.Address + _state.M[frame.Instruction.Register]));
+        int exponent = (int)(frame.EffectiveAddress & Constants.ExponentMask);
         _alu.AddExponent(subtract ? 64 - exponent : exponent - 64);
         Finish(ref frame, additive: false);
     }
@@ -206,28 +197,23 @@ internal sealed class MemoryInstructionExecutor
 
     private void PrepareStack(uint addr, int reg)
     {
-        if (addr == 0 && reg == 15)
-            _state.M[15] = Addr(_state.M[15] - 1);
-    }
-
-    private void SetEffectiveAddress(ref ExecutionFrame frame, uint value)
-    {
-        frame.EffectiveAddress = value;
-        _state.EffectiveAddress = value;
+        if (addr == 0 && reg == Constants.StackReg)
+            _state.M[Constants.StackReg] =
+                Constants.NormalizeAddress(_state.M[Constants.StackReg] - 1);
     }
 
     private uint BeginLoad(ref ExecutionFrame frame)
     {
         PrepareStack(frame.Address, frame.Instruction.Register);
-        uint address = Addr(frame.Address + _state.M[frame.Instruction.Register]);
-        SetEffectiveAddress(ref frame, address);
+        uint address = Constants.NormalizeAddress(frame.Address + _state.M[frame.Instruction.Register]);
+        frame.SetEffectiveAddress(_state, address);
         return address;
     }
 
     private uint BeginStore(ref ExecutionFrame frame)
     {
-        uint address = Addr(frame.Address + _state.M[frame.Instruction.Register]);
-        SetEffectiveAddress(ref frame, address);
+        uint address = Constants.NormalizeAddress(frame.Address + _state.M[frame.Instruction.Register]);
+        frame.SetEffectiveAddress(_state, address);
         return address;
     }
 
@@ -239,8 +225,9 @@ internal sealed class MemoryInstructionExecutor
 
     private void FinishStore(ref ExecutionFrame frame)
     {
-        if (frame.Address == 0 && frame.Instruction.Register == 15)
-            _state.M[15] = Addr(_state.M[15] + 1);
+        if (frame.Address == 0 && frame.Instruction.Register == Constants.StackReg)
+            _state.M[Constants.StackReg] =
+                Constants.NormalizeAddress(_state.M[Constants.StackReg] + 1);
     }
 
     private InstructionOutcome ExecuteLoad(ref ExecutionFrame frame)
@@ -265,7 +252,7 @@ internal sealed class MemoryInstructionExecutor
 
     private InstructionOutcome ExecuteXts(ref ExecutionFrame frame)
     {
-        MemStore(_state.M[15], frame.A);
+        MemStore(_state.M[Constants.StackReg], frame.A);
         FinishLoad(ref frame, MemLoad(BeginSecondXts(ref frame)));
         return InstructionOutcome.Continue;
     }
@@ -321,13 +308,15 @@ internal sealed class MemoryInstructionExecutor
 
     private uint PopDataStack()
     {
-        _state.M[15] = Addr(_state.M[15] - 1);
-        return _state.M[15];
+        _state.M[Constants.StackReg] =
+            Constants.NormalizeAddress(_state.M[Constants.StackReg] - 1);
+        return _state.M[Constants.StackReg];
     }
 
     private uint BeginSecondXts(ref ExecutionFrame frame)
     {
-        _state.M[15] = Addr(_state.M[15] + 1);
+        _state.M[Constants.StackReg] =
+            Constants.NormalizeAddress(_state.M[Constants.StackReg] + 1);
         return BeginStore(ref frame);
     }
 
@@ -373,33 +362,31 @@ internal sealed class MemoryInstructionExecutor
         _state.SetLogical();
     }
 
-    private void FinishMode(ulong word) => _state.R = (uint)((word >> 41) & 0x3F);
+    private void FinishMode(ulong word) => _state.R = (uint)((word >> 41) & Constants.RMask);
 
     private uint BeginSti(ref ExecutionFrame frame)
     {
-        uint target = BeginStore(ref frame) & 15u;
-        return target != 15 ? PopDataStack() : Addr((uint)frame.A);
+        uint target = BeginStore(ref frame) & Constants.IndexMask;
+        return target != Constants.StackReg ? PopDataStack() : Constants.NormalizeAddress((uint)frame.A);
     }
 
     private void FinishSti(ref ExecutionFrame frame, ulong word)
     {
-        uint address = Addr((uint)frame.A);
+        uint address = Constants.NormalizeAddress((uint)frame.A);
         frame.A = word;
         _state.SetLogical();
-        _state.M[frame.EffectiveAddress & 15u] = address;
+        _state.M[frame.EffectiveAddress & Constants.IndexMask] = address;
         _state.M[0] = 0;
     }
 
-    private uint BeginIts()
-    {
-        return _state.M[15];
-    }
+    private uint BeginIts() => _state.M[Constants.StackReg];
 
     private void FinishIts(ref ExecutionFrame frame)
     {
-        _state.M[15] = Addr(_state.M[15] + 1);
+        _state.M[Constants.StackReg] =
+            Constants.NormalizeAddress(_state.M[Constants.StackReg] + 1);
         BeginStore(ref frame);
-        frame.A = Addr(_state.M[frame.EffectiveAddress & 15u]);
+        frame.A = Constants.NormalizeAddress(_state.M[frame.EffectiveAddress & Constants.IndexMask]);
         _state.M[0] = 0;
         _state.SetLogical();
     }
@@ -410,13 +397,13 @@ internal sealed class MemoryInstructionExecutor
         return BeginLoad(ref frame);
     }
 
-    private void FinishWtc(ref ExecutionFrame frame, ulong word) => frame.NextC = Addr((uint)word);
+    private void FinishWtc(ref ExecutionFrame frame, ulong word) => frame.NextC = Constants.NormalizeAddress((uint)word);
 
     private InstructionOutcome ExecuteAdd(ref ExecutionFrame frame,
         bool negateAccumulator, bool negateOperand)
     {
         PrepareStack(frame.Address, frame.Instruction.Register);
-        SetEffectiveAddress(ref frame, Addr(frame.Address + _state.M[frame.Instruction.Register]));
+        frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(frame.Address + _state.M[frame.Instruction.Register]));
         _alu.Add(LoadWord(ref frame), negateAccumulator, negateOperand);
         Finish(ref frame, additive: true);
         return InstructionOutcome.Continue;
@@ -425,7 +412,7 @@ internal sealed class MemoryInstructionExecutor
     private InstructionOutcome ExecuteMultiply(ref ExecutionFrame frame)
     {
         PrepareStack(frame.Address, frame.Instruction.Register);
-        SetEffectiveAddress(ref frame, Addr(frame.Address + _state.M[frame.Instruction.Register]));
+        frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(frame.Address + _state.M[frame.Instruction.Register]));
         _alu.Multiply(LoadWord(ref frame));
         Finish(ref frame, additive: false);
         return InstructionOutcome.Continue;
@@ -433,8 +420,8 @@ internal sealed class MemoryInstructionExecutor
 
     private ulong MemLoad(uint address)
     {
-        uint a = Addr(address);
-        if (_state.DebugMemoryArmed && _state.TryDebugMemory(a, 2))
+        uint a = Constants.NormalizeAddress(address);
+        if (_state.Debug.TryMemory(_state, a, 2))
             throw new DebugWatchAbortException();
         if (a == 0)
             return 0;
@@ -443,8 +430,8 @@ internal sealed class MemoryInstructionExecutor
 
     private void MemStore(uint address, ulong value)
     {
-        uint a = Addr(address);
-        if (_state.DebugMemoryArmed && _state.TryDebugMemory(a, 1))
+        uint a = Constants.NormalizeAddress(address);
+        if (_state.Debug.TryMemory(_state, a, 1))
             throw new DebugWatchAbortException();
         if (a == 0)
             return;
@@ -459,5 +446,4 @@ internal sealed class MemoryInstructionExecutor
             : (result + 1) & (ulong)Constants.Bits48;
     }
 
-    private static uint Addr(uint value) => Constants.NormalizeAddress(value);
 }

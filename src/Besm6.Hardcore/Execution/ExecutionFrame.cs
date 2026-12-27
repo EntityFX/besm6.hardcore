@@ -1,4 +1,5 @@
 using Besm6.Hardcore.Architecture;
+using Besm6.Hardcore.Cpu;
 
 namespace Besm6.Hardcore.Execution;
 
@@ -17,4 +18,10 @@ internal struct ExecutionFrame
     internal uint NextC { get; set; }
     internal bool RegistersInState { get; set; }
     internal bool UpdateModificationRegister { get; set; } = true;
+
+    internal void SetEffectiveAddress(ProcessorState state, uint value)
+    {
+        EffectiveAddress = value;
+        state.EffectiveAddress = value;
+    }
 }

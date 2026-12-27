@@ -8,6 +8,13 @@ public static class InstructionCodec
     private const uint HalfMask = 0xFFFFFF;
     private const ulong WordMask = 0xFFFFFFFFFFFFUL;
 
+    /// <summary>Выделяет исполняемое полуслово из 48-битного слова.</summary>
+    public static uint SelectHalf(ulong word, bool rightHalf)
+    {
+        uint half = rightHalf ? (uint)word : (uint)(word >> 24);
+        return half & HalfMask;
+    }
+
     /// <summary>Декодирует одно 24-битное полуслово команды.</summary>
     public static DecodedInstruction DecodeHalf(uint halfWord)
     {

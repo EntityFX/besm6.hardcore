@@ -21,9 +21,8 @@ internal sealed class ExtracodeInstructionExecutor
     {
         int reg = frame.Instruction.Register;
         uint effectiveAddress = Constants.NormalizeAddress(frame.Address + _state.M[reg]);
-        frame.EffectiveAddress = effectiveAddress;
-        _state.EffectiveAddress = effectiveAddress;
-        _state.M[14] = effectiveAddress;
+        frame.SetEffectiveAddress(_state, effectiveAddress);
+        _state.M[Constants.ExchangeReg] = effectiveAddress;
 
         // Инструкция уже продвинута до диспетчеризации, поэтому флаг
         // инвертирован: это признак того, что экстракод был в правом полуслове.
@@ -49,11 +48,5 @@ internal sealed class ExtracodeInstructionExecutor
         frame.RegistersInState = true;
         _state.SetLogical();
         return InstructionOutcome.Continue;
-    }
-
-    internal static bool CanExecute(Opcode opcode)
-    {
-        uint value = (uint)opcode;
-        return value is >= 0x28 and <= 0x3F or 0x80 or 0x88;
     }
 }

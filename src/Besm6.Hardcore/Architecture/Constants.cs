@@ -26,6 +26,15 @@ public static class Constants
     /// <summary>Адресная часть слова (младшие 15 бит).</summary>
     public const uint AddrMask = 0x7FFF;
 
+    /// <summary>Маска 6-битного регистра режимов R.</summary>
+    public const uint RMask = 0x3F;
+
+    /// <summary>Маска 4-битного номера индексного регистра.</summary>
+    public const uint IndexMask = 0xF;
+
+    /// <summary>Маска 7-битного поля порядка.</summary>
+    public const uint ExponentMask = 0x7F;
+
     // Специальные регистры.
     public const int IndexRegCount = 16;
     public const int StackReg = 15;

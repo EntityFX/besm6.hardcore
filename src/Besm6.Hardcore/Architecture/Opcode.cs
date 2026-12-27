@@ -71,3 +71,26 @@ public enum Opcode : ushort
     Op36 = 0xF0,
     Vlm = 0xF8,
 }
+
+/// <summary>Семейство команд, определяющее исполнитель.</summary>
+internal enum OpcodeFamily
+{
+    Memory,
+    Index,
+    Extracode,
+    Control,
+    Unknown,
+}
+
+internal static class OpcodeFamilies
+{
+    public static OpcodeFamily Of(Opcode opcode)
+    {
+        uint value = (uint)opcode;
+        if (value <= (uint)Opcode.Ntr) return OpcodeFamily.Memory;
+        if (value <= (uint)Opcode.Op47) return OpcodeFamily.Index;
+        if (value <= 0x3F || value is 0x80 or 0x88) // 050–077, 0200, 0210
+            return OpcodeFamily.Extracode;
+        return value >= (uint)Opcode.Utc ? OpcodeFamily.Control : OpcodeFamily.Unknown;
+    }
+}

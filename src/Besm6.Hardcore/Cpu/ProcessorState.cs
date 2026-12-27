@@ -12,12 +12,13 @@ internal sealed class ProcessorState
     public Word48 Y { get; set; }
     public uint[] M { get; } = new uint[Constants.IndexRegCount];
     public uint C { get; set; }
+    public DebugWatch Debug { get; } = new();
 
     private uint _r;
     public uint R
     {
         get => _r;
-        set => _r = value & 0x3F;
+        set => _r = value & Constants.RMask;
     }
 
     public int InterceptCount { get; set; }
@@ -25,58 +26,6 @@ internal sealed class ProcessorState
     public bool IsRightHalf { get; set; }
     public bool CActive { get; set; }
     public uint EffectiveAddress { get; set; }
-
-    // Отладочные watchpoints (E67 / *67).
-    public bool DebugFetchArmed { get; set; }
-    public uint DebugFetchAddress { get; set; }
-    public uint DebugFetchContinuation { get; set; }
-    public bool DebugFetchPrintInfo { get; set; }
-    public bool DebugMemoryArmed { get; set; }
-    public uint DebugMemoryAddress { get; set; }
-    public uint DebugMemoryContinuation { get; set; }
-    public bool DebugMemoryPrintInfo { get; set; }
-    public uint DebugMemoryMode { get; set; }
-    public bool DebugWatchSuppressed { get; set; }
-    public uint PreviousDebugAbort { get; set; }
-
-    public bool TryDebugFetch(uint address)
-    {
-        if (DebugWatchSuppressed || !DebugFetchArmed ||
-            DebugFetchAddress != (address & 0x7FFF))
-            return false;
-        uint cont = DebugFetchContinuation;
-        DebugFetchArmed = false;
-        DebugFire(cont);
-        return true;
-    }
-
-    public bool TryDebugMemory(uint address, uint mode)
-    {
-        if (DebugWatchSuppressed || !DebugMemoryArmed ||
-            DebugMemoryMode != mode || DebugMemoryAddress != (address & 0x7FFF))
-            return false;
-        uint cont = DebugMemoryContinuation;
-        DebugMemoryArmed = false;
-        DebugFire(cont);
-        return true;
-    }
-
-    private void DebugFire(uint cont)
-    {
-        DebugWatchSuppressed = true;
-        try
-        {
-            PreviousDebugAbort = cont;
-            K = cont & 0x7FFF;
-            IsRightHalf = false;
-            CActive = false;
-            C = 0;
-        }
-        finally
-        {
-            DebugWatchSuppressed = false;
-        }
-    }
 
     public bool IsAdditive => (R & (uint)RFlags.Add) != 0;
 
@@ -106,9 +55,6 @@ internal sealed class ProcessorState
         IsRightHalf = false;
         CActive = false;
         EffectiveAddress = 0;
-        DebugFetchArmed = false;
-        DebugMemoryArmed = false;
-        DebugWatchSuppressed = false;
-        PreviousDebugAbort = 0;
+        Debug.Reset();
     }
 }

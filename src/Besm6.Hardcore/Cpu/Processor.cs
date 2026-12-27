@@ -81,19 +81,13 @@ public sealed class Processor : IRegisters, IRegisterOps
         set => _state.InterceptAddress = value;
     }
 
-    public bool LastStepCompleted { get; private set; } = true;
-
     public Func<ExtracodeCall, bool>? ExtracodeDispatch
     {
         get => _executor.ExtracodeDispatch;
         set => _executor.ExtracodeDispatch = value;
     }
 
-    public void Reset()
-    {
-        _state.Reset();
-        LastStepCompleted = true;
-    }
+    public void Reset() => _state.Reset();
 
     public void StartAt(uint address)
     {
@@ -105,11 +99,7 @@ public sealed class Processor : IRegisters, IRegisterOps
     /// Выполняет одну инструкцию (левую или правую половину слова).
     /// Возвращает true, когда процессор остановлен (команда СТОП).
     /// </summary>
-    public bool Step()
-    {
-        LastStepCompleted = true;
-        return _executor.Execute();
-    }
+    public bool Step() => _executor.Execute();
 
     /// <summary>
     /// Декодирует текущее полуслово без побочных эффектов.
@@ -118,16 +108,13 @@ public sealed class Processor : IRegisters, IRegisterOps
     {
         uint k = Constants.NormalizeAddress(_state.K);
         ulong word = Memory.Fetch(k);
-        uint half = _state.IsRightHalf
-            ? (uint)word
-            : (uint)(word >> 24);
-        half &= 0xFFFFFFu;
+        uint half = InstructionCodec.SelectHalf(word, _state.IsRightHalf);
         return InstructionCodec.DecodeHalf(half).Opcode;
     }
 
-    public uint GetM(int index) => _state.M[index & 0xF];
+    public uint GetM(int index) => _state.M[index & Constants.IndexMask];
 
-    public void SetM(int index, uint value) => _state.M[index & 0xF] = value;
+    public void SetM(int index, uint value) => _state.M[index & Constants.IndexMask] = value;
 
     public void SetA(ulong value) =>
         _state.A = Word48.FromInt48(value & Word48.Mask48);
@@ -137,33 +124,7 @@ public sealed class Processor : IRegisters, IRegisterOps
 
     public void ArmDebugWatch(uint xfer, bool printInfo, uint mode, uint watch, uint cont)
     {
-        xfer &= 0x7FFF;
-        watch &= 0x7FFF;
-        cont &= 0x7FFF;
-        if (xfer == 0)
-            xfer = _state.PreviousDebugAbort != 0 ? _state.PreviousDebugAbort : cont;
-
-        switch (mode)
-        {
-            case 0:
-                _state.DebugFetchArmed = true;
-                _state.DebugFetchAddress = watch;
-                _state.DebugFetchContinuation = cont;
-                _state.DebugFetchPrintInfo = printInfo;
-                break;
-            case 1:
-            case 2:
-                _state.DebugMemoryArmed = true;
-                _state.DebugMemoryAddress = watch;
-                _state.DebugMemoryContinuation = cont;
-                _state.DebugMemoryPrintInfo = printInfo;
-                _state.DebugMemoryMode = mode;
-                break;
-            default:
-                throw new ProcessorException("Bad debug watchpoint mode");
-        }
-
-        _state.K = xfer;
+        _state.K = _state.Debug.Arm(xfer, printInfo, mode, watch, cont);
         _state.IsRightHalf = false;
     }
 
@@ -173,7 +134,7 @@ public sealed class Processor : IRegisters, IRegisterOps
             (message == "Arithmetic overflow" || message == "Division by zero"))
         {
             _state.InterceptCount--;
-            _state.K = _state.InterceptAddress & 0x7FFF;
+            _state.K = Constants.NormalizeAddress(_state.InterceptAddress);
             _state.IsRightHalf = false;
             _state.CActive = false;
             _state.C = 0;

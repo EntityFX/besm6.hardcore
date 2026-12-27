@@ -26,30 +26,30 @@ internal sealed class IndexInstructionExecutor
         {
             case Opcode.Ati:
                 frame.RegistersInState = true;
-                SetEffectiveAddress(ref frame, Addr(frame.Address + m[reg]));
-                m[frame.EffectiveAddress & 0xFu] = Addr((uint)frame.A);
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(frame.Address + m[reg]));
+                m[frame.EffectiveAddress & Constants.IndexMask] = Constants.NormalizeAddress((uint)frame.A);
                 m[0] = 0;
                 break;
             case Opcode.Sti:
                 return _data.ExecuteSti(ref frame);
             case Opcode.Ita:
-                SetEffectiveAddress(ref frame, Addr(frame.Address + m[reg]));
-                frame.A = Addr(m[frame.EffectiveAddress & 0xFu]);
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(frame.Address + m[reg]));
+                frame.A = Constants.NormalizeAddress(m[frame.EffectiveAddress & Constants.IndexMask]);
                 _state.SetLogical();
                 break;
             case Opcode.Its:
                 return _data.ExecuteIts(ref frame);
             case Opcode.Mtj:
                 frame.RegistersInState = true;
-                SetEffectiveAddress(ref frame, frame.Address);
-                m[frame.EffectiveAddress & 0xFu] = m[reg];
+                frame.SetEffectiveAddress(_state, frame.Address);
+                m[frame.EffectiveAddress & Constants.IndexMask] = m[reg];
                 m[0] = 0;
                 break;
             case Opcode.JPlusM:
                 frame.RegistersInState = true;
-                SetEffectiveAddress(ref frame, frame.Address);
-                uint index = frame.EffectiveAddress & 0xFu;
-                m[index] = Addr(m[index] + m[reg]);
+                frame.SetEffectiveAddress(_state, frame.Address);
+                uint index = frame.EffectiveAddress & Constants.IndexMask;
+                m[index] = Constants.NormalizeAddress(m[index] + m[reg]);
                 m[0] = 0;
                 break;
             case Opcode.Op46:
@@ -63,12 +63,4 @@ internal sealed class IndexInstructionExecutor
 
         return InstructionOutcome.Continue;
     }
-
-    private void SetEffectiveAddress(ref ExecutionFrame frame, uint value)
-    {
-        frame.EffectiveAddress = value;
-        _state.EffectiveAddress = value;
-    }
-
-    private static uint Addr(uint value) => Constants.NormalizeAddress(value);
 }

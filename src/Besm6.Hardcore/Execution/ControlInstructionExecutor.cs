@@ -27,28 +27,28 @@ internal sealed class ControlInstructionExecutor
         switch (frame.Instruction.Opcode)
         {
             case Opcode.Utc:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.NextC = frame.EffectiveAddress;
                 return InstructionOutcome.Continue;
             case Opcode.Vtm:
-                SetEffectiveAddress(ref frame, addr);
+                frame.SetEffectiveAddress(_state, addr);
                 m[reg] = addr;
                 m[0] = 0;
                 return InstructionOutcome.Continue;
             case Opcode.Utm:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 m[reg] = frame.EffectiveAddress;
                 m[0] = 0;
                 return InstructionOutcome.Continue;
             case Opcode.Uj:
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 Branch(frame.EffectiveAddress);
                 return InstructionOutcome.Continue;
             case Opcode.Vlm:
-                SetEffectiveAddress(ref frame, addr);
+                frame.SetEffectiveAddress(_state, addr);
                 if (m[reg] != 0)
                 {
-                    m[reg] = Addr(m[reg] + 1);
+                    m[reg] = Constants.NormalizeAddress(m[reg] + 1);
                     Branch(addr);
                 }
                 return InstructionOutcome.Continue;
@@ -72,7 +72,7 @@ internal sealed class ControlInstructionExecutor
                 return _data.ExecuteWtc(ref frame);
             case Opcode.Uza:
                 frame.RegistersInState = false;
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.Y = frame.A;
                 if (_state.IsAdditive)
                 {
@@ -97,7 +97,7 @@ internal sealed class ControlInstructionExecutor
                 break;
             case Opcode.U1a:
                 frame.RegistersInState = false;
-                SetEffectiveAddress(ref frame, Addr(addr + m[reg]));
+                frame.SetEffectiveAddress(_state, Constants.NormalizeAddress(addr + m[reg]));
                 frame.Y = frame.A;
                 if (_state.IsAdditive)
                 {
@@ -117,25 +117,25 @@ internal sealed class ControlInstructionExecutor
                 Branch(frame.EffectiveAddress);
                 break;
             case Opcode.Vjm:
-                SetEffectiveAddress(ref frame, addr);
-                m[reg] = Addr(_state.K + (_state.IsRightHalf ? 1u : 0u));
+                frame.SetEffectiveAddress(_state, addr);
+                m[reg] = Constants.NormalizeAddress(_state.K + (_state.IsRightHalf ? 1u : 0u));
                 m[0] = 0;
                 Branch(addr);
                 break;
             case Opcode.Ij:
                 throw new ProcessorException("Illegal instruction 320 выпр/iret");
             case Opcode.Vzm:
-                SetEffectiveAddress(ref frame, addr);
+                frame.SetEffectiveAddress(_state, addr);
                 if (m[reg] == 0)
                     Branch(addr);
                 break;
             case Opcode.V1m:
-                SetEffectiveAddress(ref frame, addr);
+                frame.SetEffectiveAddress(_state, addr);
                 if (m[reg] != 0)
                     Branch(addr);
                 break;
             case Opcode.Op36:
-                SetEffectiveAddress(ref frame, addr);
+                frame.SetEffectiveAddress(_state, addr);
                 if (m[reg] == 0)
                     Branch(addr);
                 break;
@@ -152,12 +152,4 @@ internal sealed class ControlInstructionExecutor
         _state.K = address;
         _state.IsRightHalf = false;
     }
-
-    private void SetEffectiveAddress(ref ExecutionFrame frame, uint value)
-    {
-        frame.EffectiveAddress = value;
-        _state.EffectiveAddress = value;
-    }
-
-    private static uint Addr(uint value) => Constants.NormalizeAddress(value);
 }
