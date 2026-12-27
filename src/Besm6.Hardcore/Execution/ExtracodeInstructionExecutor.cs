@@ -1,0 +1,59 @@
+using Besm6.Hardcore.Architecture;
+using Besm6.Hardcore.Cpu;
+
+namespace Besm6.Hardcore.Execution;
+
+/// <summary>
+/// Подготавливает типизированный вызов экстракода, не реализуя host-сервисы.
+/// </summary>
+internal sealed class ExtracodeInstructionExecutor
+{
+    private readonly ProcessorState _state;
+
+    internal ExtracodeInstructionExecutor(ProcessorState state)
+    {
+        _state = state;
+    }
+
+    internal Func<ExtracodeCall, bool>? Dispatch { get; set; }
+
+    internal InstructionOutcome Execute(ref ExecutionFrame frame)
+    {
+        int reg = frame.Instruction.Register;
+        uint effectiveAddress = Constants.NormalizeAddress(frame.Address + _state.M[reg]);
+        frame.EffectiveAddress = effectiveAddress;
+        _state.EffectiveAddress = effectiveAddress;
+        _state.M[14] = effectiveAddress;
+
+        // Инструкция уже продвинута до диспетчеризации, поэтому флаг
+        // инвертирован: это признак того, что экстракод был в правом полуслове.
+        bool wasRightHalf = !_state.IsRightHalf;
+        if (_state.IsRightHalf)
+        {
+            _state.K = Constants.NormalizeAddress(_state.K + 1);
+            _state.IsRightHalf = false;
+        }
+
+        var call = new ExtracodeCall(
+            (Extracode)(int)frame.Instruction.Opcode,
+            effectiveAddress,
+            frame.Instruction.Register,
+            frame.Instruction.Address,
+            wasRightHalf);
+
+        bool handled = Dispatch is not null && Dispatch(call);
+        if (!handled)
+            throw new ProcessorException(
+                $"Extracode {(int)frame.Instruction.Opcode} not implemented");
+
+        frame.RegistersInState = true;
+        _state.SetLogical();
+        return InstructionOutcome.Continue;
+    }
+
+    internal static bool CanExecute(Opcode opcode)
+    {
+        uint value = (uint)opcode;
+        return value is >= 0x28 and <= 0x3F or 0x80 or 0x88;
+    }
+}

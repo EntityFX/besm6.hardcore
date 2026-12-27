@@ -1,0 +1,29 @@
+*name max
+*assem
+        vtm 0(1)
+        xta ARR(1)
+        atx BEST
+        vtm 1(1)
+        xta ARR(1)
+        atx CAND
+        a-x BEST
+        u1a KEEP
+        xta CAND
+        atx BEST
+KEEP:   xta BEST
+        aex EXPECT
+        u1a BAD
+        *71 CTRL_OK
+        *74
+BAD:    *71 CTRL_BAD
+        *74
+ARR:    41560000, 00000000
+        41140000, 00000000
+BEST:   00000000, 00000000
+CAND:   00000000, 00000000
+EXPECT: 41560000, 00000000
+CTRL_OK: 00401027, 00000000
+TEXT_OK: 23240530, 15600000
+CTRL_BAD: 00401031, 00000000
+TEXT_BAD: 21440511, 23000000
+*end file
