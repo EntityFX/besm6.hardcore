@@ -156,9 +156,15 @@ public sealed class NativeOsBootSession
         return null;
     }
 
+    /// <summary>
+    /// Выполняет холодную загрузку до пульта оператора. Останавливается на первом
+    /// провалившемся шаге (<see cref="NativeOsPhase.Failed"/>, причина в
+    /// <see cref="ErrorMessage"/>), не патчит контрольную сумму диска и не запускает
+    /// диспетчер. Повторный вызов после провала возвращает уже выполненные шаги.
+    /// </summary>
     public IReadOnlyList<NativeOsStep> Prepare(Action<NativeOsProgress>? progress = null)
     {
-        if (_prepared) return _steps;
+        if (_prepared || _phase == NativeOsPhase.Failed) return _steps;
         _steps.Clear();
         _phase = NativeOsPhase.PowerOn;
         progress?.Invoke(new(_phase, 0, "power-on"));
@@ -170,14 +176,20 @@ public sealed class NativeOsBootSession
         var clear = Boot.ClearPageZero();
         _preparedInstructions += clear.Instructions;
         _preparedBusy += clear.Instructions;
-        _steps.Add(new("clear-page-zero", clear.ExitCode == RunExitCode.Stopped, clear.Instructions, clear.FinalK, clear.Error));
+        var clearStep = new NativeOsStep("clear-page-zero", clear.ExitCode == RunExitCode.Stopped,
+            clear.Instructions, clear.FinalK, clear.Error);
+        _steps.Add(clearStep);
+        if (!clearStep.Success) return FailPrepare(clearStep, clear.ExitCode);
 
         _phase = NativeOsPhase.Program9;
         progress?.Invoke(new(_phase, _preparedInstructions, "program-9"));
         var program9 = Boot.RunProgram9();
         _preparedInstructions += program9.Instructions;
         _preparedBusy += program9.Instructions;
-        _steps.Add(new("program-9", program9.ExitCode == RunExitCode.Stopped, program9.Instructions, program9.FinalK, program9.Error));
+        var program9Step = new NativeOsStep("program-9", program9.ExitCode == RunExitCode.Stopped,
+            program9.Instructions, program9.FinalK, program9.Error);
+        _steps.Add(program9Step);
+        if (!program9Step.Success) return FailPrepare(program9Step, program9.ExitCode);
 
         _phase = NativeOsPhase.Dispatcher;
         progress?.Invoke(new(_phase, _preparedInstructions, "dispatcher"));
@@ -201,6 +213,15 @@ public sealed class NativeOsBootSession
         _prepared = true;
         _phase = NativeOsPhase.Operator;
         progress?.Invoke(new(_phase, _preparedInstructions, "operator"));
+        return _steps;
+    }
+
+    private IReadOnlyList<NativeOsStep> FailPrepare(NativeOsStep step, RunExitCode exitCode)
+    {
+        _io.CancelPendingOperations();
+        _phase = NativeOsPhase.Failed;
+        _error ??= step.Error ??
+            $"{step.Name} did not stop (exit={exitCode}, K=0x{step.K:X})";
         return _steps;
     }
 

@@ -103,6 +103,48 @@ public sealed partial class SupervisorIoController : ISupervisorIo
     {
         _interrupts = 0;
         ExternalInterruptMask = 0;
+        CancelPendingOperations();
+    }
+
+    /// <summary>
+    /// Отменяет все отложенные callback'и, запланированные этим контроллером на
+    /// общем <see cref="HardwareTimeline"/> (барабаны, диски, консоль, serial, АЦПУ,
+    /// ВУ-перфокарты, MG, таймер и часы), и очищает связанное состояние ожидания.
+    /// События других владельцев календаря не затрагиваются.
+    /// </summary>
+    public void CancelPendingOperations()
+    {
+        Cancel(_timer);
+        _timer = null;
+        _timerPeriod = 0;
+        _includeSlowClock = false;
+        _timerPulses = 0;
+        Cancel(_serialClock);
+        _serialClock = null;
+        _serialPeriod = 0;
+        for (int index = 0; index < 2; index++)
+        {
+            Cancel(_consolePending[index]);
+            _consolePending[index] = null;
+            Cancel(_consoleTyping[index]);
+            _consoleTyping[index] = null;
+            _consoleInputQueue[index].Clear();
+            Cancel(_drumPending[index]);
+            _drumPending[index] = null;
+            Cancel(_diskReleasePending[index]);
+            _diskReleasePending[index] = null;
+            Cancel(_channels[index].Pending);
+            _channels[index].Pending = null;
+            Cancel(_vuReaders[index].Pending);
+            _vuReaders[index].Pending = null;
+            Cancel(_printers[index].Pending);
+            _printers[index].Pending = null;
+        }
+        for (int unit = 0; unit < _mgUnits.Length; unit++)
+        {
+            Cancel(_mgUnits[unit].Pending);
+            _mgUnits[unit].Pending = null;
+        }
     }
 
     public Word48 ReadRegister(uint register) => register is 31 or 159
