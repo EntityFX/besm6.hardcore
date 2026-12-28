@@ -177,9 +177,14 @@ public sealed partial class SupervisorIoController
             channel.Unit = -1;
             _interrupts &= ~ReadyMask(index);
             Cancel(_diskReleasePending[index]);
+            int generation = channel.Generation;
             _diskReleasePending[index] = ScheduleTicks(_completionDelayTicks, () =>
             {
                 _diskReleasePending[index] = null;
+                // DEF-009: освобождение публикует готовность только для того же поколения
+                // операций канала и только если канал не занят новой операцией (передачей
+                // или чтением заголовка); устаревший callback не делает ничего.
+                if (channel.Generation != generation || channel.Pending is not null) return;
                 RaiseInterrupts(ReadyMask(index));
             });
         }
@@ -238,6 +243,7 @@ public sealed partial class SupervisorIoController
         int dataOffset = zone * ZoneWords + 8 + (page ? 0 : half * 512);
         uint serviceAddress = (uint)(index == 0 ? 24 : 32) + (uint)(page ? 0 : half * 4);
         _interrupts &= ~ReadyMask(index);
+        channel.Generation++; // новый обмен отменяет актуальность отложенного освобождения (DEF-009)
         bool transferDone = false, delayDone = false, finished = false;
         void Finish()
         {
@@ -303,6 +309,7 @@ public sealed partial class SupervisorIoController
         uint serviceAddress = (uint)(index == 0 ? 24 : 32) + (uint)(channel.Half * 4);
         _diskErrors &= ~FailureMask(index);
         _interrupts &= ~ReadyMask(index);
+        channel.Generation++; // новое чтение заголовка отменяет актуальность освобождения (DEF-009)
         bool transferDone = false, delayDone = false, finished = false;
         void Finish()
         {
@@ -481,5 +488,6 @@ public sealed partial class SupervisorIoController
         public int Half;
         public uint Status;
         public HardwareEventToken? Pending;
+        public int Generation; // поколение операций канала: отложенный release сверяет его (DEF-009)
     }
 }
