@@ -1,6 +1,7 @@
 using Besm6.Hardcore.Architecture;
 using Besm6.Hardcore.Arithmetic;
 using Besm6.Hardcore.Execution;
+using Besm6.Hardcore.Memory;
 
 namespace Besm6.Hardcore.Cpu;
 
@@ -114,12 +115,13 @@ public sealed class Processor : IRegisters, IRegisterOps
     public bool Step() => _executor.Execute();
 
     /// <summary>
-    /// Декодирует текущее полуслово без побочных эффектов.
+    /// Декодирует текущее полуслово без побочных эффектов (в том числе не публикует
+    /// <c>MappedMemory.LastFault</c> при отказе превью-чтения).
     /// </summary>
     public Opcode PeekOpcode()
     {
         uint k = Constants.NormalizeAddress(_state.K);
-        ulong word = Memory.Fetch(k);
+        ulong word = Memory is MappedMemory mapped ? mapped.PeekFetch(k) : Memory.Fetch(k);
         uint half = InstructionCodec.SelectHalf(word, _state.IsRightHalf);
         return InstructionCodec.DecodeHalf(half).Opcode;
     }

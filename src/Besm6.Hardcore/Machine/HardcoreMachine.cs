@@ -137,19 +137,13 @@ public sealed class HardcoreMachine
             !supervisor.ArithmeticStopBlocked || Cpu.CActive) return false;
         if (Cpu.RightInstruction) return false;
         uint pc = Cpu.K;
-        ulong word;
-        try { word = AddressSpace.Fetch(pc); } catch (Exception e) when (e is ProcessorException or MemoryProtectionException or MemoryControlException) { return false; }
+        if (!TryPeekCommandWord(pc, out ulong word)) return false;
         DecodedInstruction branch = InstructionCodec.DecodeHalf((uint)(word >> 24));
         if (branch.Opcode != Opcode.U1a) return false;
         uint candidate = Constants.NormalizeAddress(branch.Address + Cpu.GetM(branch.Register & 0xF));
         if (pc != Constants.NormalizeAddress(candidate + 2)) return false;
-        ulong w1, w2;
-        try
-        {
-            w1 = AddressSpace.Fetch(candidate);
-            w2 = AddressSpace.Fetch(Constants.NormalizeAddress(candidate + 1));
-        }
-        catch (Exception e) when (e is ProcessorException or MemoryProtectionException or MemoryControlException) { return false; }
+        if (!TryPeekCommandWord(candidate, out ulong w1) ||
+            !TryPeekCommandWord(Constants.NormalizeAddress(candidate + 1), out ulong w2)) return false;
         DecodedInstruction a = InstructionCodec.DecodeHalf((uint)(w1 >> 24));
         DecodedInstruction b = InstructionCodec.DecodeHalf((uint)w1);
         DecodedInstruction c = InstructionCodec.DecodeHalf((uint)(w2 >> 24));
@@ -160,6 +154,24 @@ public sealed class HardcoreMachine
             (a.Register | b.Register | c.Register | d.Register) != 0) return false;
         target = candidate;
         return true;
+    }
+
+    /// <summary>
+    /// Спекулятивное чтение слова команды для эвристик и отладочного логирования:
+    /// не публикует <see cref="MappedMemory.LastFault"/> и не бросает при отказе доступа.
+    /// </summary>
+    private bool TryPeekCommandWord(uint address, out ulong word)
+    {
+        try
+        {
+            word = Memory.PeekFetch(address);
+            return true;
+        }
+        catch (Exception e) when (e is ProcessorException or MemoryProtectionException or MemoryControlException)
+        {
+            word = 0;
+            return false;
+        }
     }
 
     /// <summary>
@@ -221,7 +233,7 @@ public sealed class HardcoreMachine
                 string raw = "?";
                 try
                 {
-                    ulong w = AddressSpace.Fetch(stepK);
+                    ulong w = Memory.PeekFetch(stepK);
                     uint half = InstructionCodec.SelectHalf(w, stepRight);
                     raw = half.ToString("X6");
                 }
@@ -235,7 +247,7 @@ public sealed class HardcoreMachine
                 string op = "?";
                 try
                 {
-                    ulong w = AddressSpace.Fetch(stepK);
+                    ulong w = Memory.PeekFetch(stepK);
                     uint half = InstructionCodec.SelectHalf(w, stepRight);
                     raw = half.ToString("X6");
                     op = ((uint)InstructionCodec.DecodeHalf(half).Opcode).ToString("X2");

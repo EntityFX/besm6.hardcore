@@ -181,7 +181,10 @@ public sealed class MappedMemory : IMappedSupervisorMemory
         _panel[address] = word;
     }
 
-    public Word48 FetchInstruction(uint address, bool rightHalf)
+    public Word48 FetchInstruction(uint address, bool rightHalf) =>
+        FetchInstructionCore(address, rightHalf, latchFault: true);
+
+    private Word48 FetchInstructionCore(uint address, bool rightHalf, bool latchFault)
     {
         if (_legacyFlat)
         {
@@ -199,15 +202,16 @@ public sealed class MappedMemory : IMappedSupervisorMemory
         }
         catch (MemoryProtectionException)
         {
-            LastFault = new(request, access, MemoryFaultSource.Protection, null);
+            if (latchFault) LastFault = new(request, access, MemoryFaultSource.Protection, null);
             throw;
         }
         bool panel = resolved.Kind == MemoryAddressKind.PanelRegister;
         MemoryWord50 word = panel ? _panel[address] : PhysicalMemory.ReadRaw(resolved.Address);
         if (!word.HasValidInstructionControl(rightHalf))
         {
-            LastFault = new(request, access,
-                panel ? MemoryFaultSource.Panel : MemoryFaultSource.PhysicalMemory, resolved.Address);
+            if (latchFault)
+                LastFault = new(request, access,
+                    panel ? MemoryFaultSource.Panel : MemoryFaultSource.PhysicalMemory, resolved.Address);
             throw new MemoryControlException(resolved.Address, access);
         }
         return word.Data;
@@ -255,7 +259,15 @@ public sealed class MappedMemory : IMappedSupervisorMemory
         WriteOperandCore(address & AddressMask, word);
     }
 
-    public ulong Fetch(uint address)
+    public ulong Fetch(uint address) => FetchCore(address, latchFault: true);
+
+    /// <summary>
+    /// Спекулятивное чтение слова команды без публикации <see cref="LastFault"/>
+    /// (превью/логирование). Исключения те же, что у <see cref="Fetch"/>.
+    /// </summary>
+    public ulong PeekFetch(uint address) => FetchCore(address, latchFault: false);
+
+    private ulong FetchCore(uint address, bool latchFault)
     {
         if (_legacyFlat)
         {
@@ -265,7 +277,7 @@ public sealed class MappedMemory : IMappedSupervisorMemory
         }
         address &= AddressMask;
         if (address == 0) throw new ProcessorException("Jump to zero");
-        return FetchInstruction(address, InstructionRightHalf).Value;
+        return FetchInstructionCore(address, InstructionRightHalf, latchFault).Value;
     }
 
     /// <summary>Хост-запись команды с формированием контрольных разрядов команды.</summary>
