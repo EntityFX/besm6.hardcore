@@ -84,6 +84,7 @@ public sealed class HardcoreMachine
     }
 
     private long _traceFrom = long.MaxValue;
+    private bool _running;
     private int _dumpAtKCount;
     private bool _logKTriggered;
     private int _logLeft;
@@ -161,7 +162,37 @@ public sealed class HardcoreMachine
         return true;
     }
 
+    /// <summary>
+    /// Выполняет инструкции до остановки, ошибки или лимита <paramref name="instructionLimit"/>
+    /// (0 — без лимита по счётчику).
+    /// </summary>
+    /// <remarks>
+    /// Контракт реентерабельности и потокобезопасности (RISK-002): машина не потокобезопасна
+    /// и <see cref="Run"/> не реентерабелен. Вызывать его можно только из внешнего кода, но не
+    /// из синхронных callback'ов устройств, <see cref="Timeline"/> или наблюдателей: вложенный
+    /// вызов отклоняется с <see cref="InvalidOperationException"/> до изменения состояния
+    /// CPU/машины (флаг выполнения сбрасывается при любом выходе из внешнего <see cref="Run"/>).
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Предыдущий вызов <see cref="Run"/> ещё не завершён (вложенный вызов из callback'а).
+    /// </exception>
     public RunResult Run(long instructionLimit = 0)
+    {
+        if (_running)
+            throw new InvalidOperationException(
+                "HardcoreMachine.Run is not reentrant; do not call Run from a device/timeline callback.");
+        _running = true;
+        try
+        {
+            return RunCore(instructionLimit);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private RunResult RunCore(long instructionLimit)
     {
         Halted = false;
         while (true)
