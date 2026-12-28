@@ -7,10 +7,10 @@ internal static class FunctionalChecks
 {
     public static void Register(CheckRunner runner)
     {
-        AddBasic(runner, "hello.dub", "HELLO");
-        AddBasic(runner, "sum.dub", "SUM10");
-        AddBasic(runner, "max.dub", "MAX7");
-        AddBasic(runner, "raw.dub", "RAW");
+        AddPrintedLine(runner, "hello.dub", "HELLO");
+        AddResultValue(runner, "sum.dub", "SUM10", 10);
+        AddResultValue(runner, "max.dub", "MAX7", 7);
+        AddPrintedLine(runner, "raw.dub", "RAW");
 
         runner.Add("native OS --no-card: reaches planner without card job", () =>
         {
@@ -33,42 +33,50 @@ internal static class FunctionalChecks
             CheckStopped(run, "dhrystone-os.dub");
             NativeOsBootSession session = RequireSession(run, "dhrystone-os.dub");
             Check.True(session.CardJobCompleted, "dhrystone-os.dub card job must complete");
-            Check.True(run.Output.Contains("ALL 18 CONTROL VALUES MATCH", StringComparison.Ordinal),
-                "dhrystone-os.dub must report ALL 18 CONTROL VALUES MATCH");
-            Check.True(run.Output.Contains("DHRYSTONE GUEST CPU SECONDS:       1.5000", StringComparison.Ordinal),
-                "dhrystone-os.dub must report guest CPU seconds 1.5000");
-            Check.True(run.Output.Contains("DHRYSTONE GUEST DMIPS:     1.897173", StringComparison.Ordinal),
-                "dhrystone-os.dub must report guest DMIPS 1.897173");
+            ResultChecks.CheckDhrystone(run.Output);
         }, slow: true);
     }
 
-    private static void AddBasic(CheckRunner runner, string fileName, string expectedOutput)
+    private static void AddPrintedLine(CheckRunner runner, string fileName, string expectedLine)
     {
-        runner.Add($"native OS examples/{fileName}: output contains {expectedOutput}", () =>
+        runner.Add($"native OS examples/{fileName}: prints line {expectedLine}", () =>
         {
-            string? examplesDir = Repository.FindExamplesDir();
-            if (examplesDir == null)
-                Check.Skip($"examples/{fileName} not found upward from {AppContext.BaseDirectory} (need examples/hello,sum,max,raw.dub)");
-
-            JobRun run = JobRunner.RunNative(Path.Combine(examplesDir, fileName));
-            CheckStopped(run, fileName);
-            NativeOsBootSession session = RequireSession(run, fileName);
-            Check.True(session.CardJobCompleted, $"{fileName} card job must complete");
-            Check.True(run.Output.Contains(expectedOutput, StringComparison.Ordinal),
-                $"{fileName} output must contain '{expectedOutput}'");
+            JobRun run = RunExample(fileName);
+            ResultChecks.CheckPrintedLine(run.Output, expectedLine, fileName);
         });
     }
 
-    private static void AddNative(CheckRunner runner, string relativePath, string expectedOutput, bool slow = false)
+    private static void AddResultValue(CheckRunner runner, string fileName, string label, long expected)
     {
-        runner.Add($"native OS examples/{relativePath}: Stopped and contains {expectedOutput}", () =>
+        runner.Add($"native OS examples/{fileName}: result record {label} = {expected}", () =>
+        {
+            JobRun run = RunExample(fileName);
+            ResultChecks.CheckSingleResult(run.Output, label, expected, fileName);
+        });
+    }
+
+    private static JobRun RunExample(string fileName)
+    {
+        string? examplesDir = Repository.FindExamplesDir();
+        if (examplesDir == null)
+            Check.Skip($"examples/{fileName} not found upward from {AppContext.BaseDirectory} (need examples/hello,sum,max,raw.dub)");
+
+        JobRun run = JobRunner.RunNative(Path.Combine(examplesDir, fileName));
+        CheckStopped(run, fileName);
+        NativeOsBootSession session = RequireSession(run, fileName);
+        Check.True(session.CardJobCompleted, $"{fileName} card job must complete");
+        return run;
+    }
+
+    private static void AddNative(CheckRunner runner, string relativePath, string expectedLine, bool slow = false)
+    {
+        runner.Add($"native OS examples/{relativePath}: Stopped and prints {expectedLine}", () =>
         {
             JobRun run = JobRunner.RunNative(RequireExample(relativePath));
             CheckStopped(run, relativePath);
             NativeOsBootSession session = RequireSession(run, relativePath);
             Check.True(session.CardJobCompleted, $"{relativePath} card job must complete");
-            Check.True(run.Output.Contains(expectedOutput, StringComparison.Ordinal),
-                $"{relativePath} output must contain '{expectedOutput}'");
+            ResultChecks.CheckPrintedLine(run.Output, expectedLine, relativePath);
         }, slow);
     }
 

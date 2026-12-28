@@ -31,6 +31,7 @@ internal static class Program
         var runner = new CheckRunner();
         CoreChecks.Register(runner);
         FunctionalChecks.Register(runner);
+        ResultChecks.Register(runner);
 
         Console.WriteLine(fast
             ? "BESM-6 Hardcore checks (fast: slow native toolchain/Dhrystone deck checks skipped)"
@@ -153,9 +154,12 @@ internal sealed class CheckRunner
             }
             catch (CheckSkippedException ex)
             {
+                // Пропуск обязательной проверки — провал (GAP-002): отсутствие
+                // медиа/примеров не должно превращать полный прогон в «успех».
+                // Разрешены только пропуски slow-проверок по флагу --fast.
                 sw.Stop();
-                skipped++;
-                Console.WriteLine($"[SKIP] {entry.Name}: {ex.Message}");
+                failed++;
+                Console.WriteLine($"[FAIL] {entry.Name}: skipped: {ex.Message} ({sw.ElapsedMilliseconds} ms)");
             }
             catch (CheckFailedException ex)
             {
