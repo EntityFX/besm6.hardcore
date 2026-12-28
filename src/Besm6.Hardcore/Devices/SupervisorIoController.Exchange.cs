@@ -20,6 +20,7 @@ public sealed partial class SupervisorIoController
     private int _msDiskUnit = 3;
     private int _msDiskPreblocks = 4;
     private MemoryWord50[]? _msDrumImage;
+    private bool _msDrumReadOnly;
 
     public bool MsDrumsFromDisk => _msDrumsFromDisk;
     public int MsDiskUnit => _msDiskUnit;
@@ -33,19 +34,25 @@ public sealed partial class SupervisorIoController
         _msDiskPreblocks = diskPreblocks;
         _msDrumsFromDisk = true;
         _msDrumImage = null;
+        _msDrumReadOnly = false;
     }
 
     public void DisableMsDrumsFromDisk()
     {
         _msDrumsFromDisk = false;
         _msDrumImage = null;
+        _msDrumReadOnly = false;
     }
 
     public void EnableMsDrumsFromDrum(int sourceController)
     {
         ValidateDrum(sourceController);
-        _msDrumImage = (_drums[sourceController] ??
-            throw new InvalidOperationException("MS source drum is not attached.")).Words;
+        DiskImage source = _drums[sourceController] ??
+            throw new InvalidOperationException("MS source drum is not attached.");
+        _msDrumImage = source.Words;
+        // Право записи MS-образа — по исходному барабану, а не по барабану
+        // контроллера 0, через который идёт обмен (DEF-001).
+        _msDrumReadOnly = source.ReadOnly;
         _msDrumsFromDisk = true;
     }
 
@@ -343,29 +350,33 @@ public sealed partial class SupervisorIoController
         int serviceCount = page ? 8 : 2;
         MemoryWord50[]? image;
         int serviceOffset, dataOffset;
-        DiskImage? disk = null;
+        bool readOnly = false;
         if (_msDrumImage is not null && controller == 0 && zone <= 0x7F)
         {
             image = _msDrumImage;
+            readOnly = _msDrumReadOnly;
             serviceOffset = zone * ZoneWords + sector * 2;
             dataOffset = zone * ZoneWords + 8 + sector * 256;
         }
         else if (_msDrumsFromDisk && controller == 0 && zone <= 0x7F)
         {
-            disk = _disks[_msDiskUnit];
+            DiskImage? disk = _disks[_msDiskUnit];
             if (disk is null)
             {
                 _drumErrors |= controller == 0 ? 64U : 32U;
                 return;
             }
             image = disk.Words;
+            readOnly = disk.ReadOnly;
             int diskZone = _msDiskPreblocks + zone;
             serviceOffset = diskZone * ZoneWords + sector * 2;
             dataOffset = diskZone * ZoneWords + 8 + sector * 256;
         }
         else
         {
-            image = _drums[controller]?.Words;
+            DiskImage? drum = _drums[controller];
+            image = drum?.Words;
+            readOnly = drum?.ReadOnly ?? false;
             serviceOffset = zone * ZoneWords + sector * 2;
             dataOffset = zone * ZoneWords + 8 + sector * 256;
         }
@@ -374,11 +385,11 @@ public sealed partial class SupervisorIoController
         if (Environment.GetEnvironmentVariable("BESM6_TRACE_IO") is not null)
             Console.Error.WriteLine($"[drum-xfer] ctrl={controller} zone={zone} read={read} addr={address:X}");
         DrumTransfer?.Invoke(controller, zone, address, read);
-        var source = _drums[controller];
-        if (image is null || source is null && disk is null || (!read && (disk?.ReadOnly ?? source!.ReadOnly)))
+        // Право доступа — к фактически выбранному носителю (MS-образ/диск/прямой барабан).
+        if (image is null || (!read && readOnly))
         {
             if (Environment.GetEnvironmentVariable("BESM6_TRACE_IO") is not null)
-                Console.Error.WriteLine($"[drum-fail] ctrl={controller} zone={zone} read={read} image={image is not null} source={source is not null} disk={disk is not null}");
+                Console.Error.WriteLine($"[drum-fail] ctrl={controller} zone={zone} read={read} image={image is not null} readOnly={readOnly}");
             _drumErrors |= failure;
             return;
         }

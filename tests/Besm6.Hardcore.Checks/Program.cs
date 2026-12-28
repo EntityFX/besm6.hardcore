@@ -34,6 +34,7 @@ internal static class Program
         InterruptAdmissionChecks.Register(runner);
         IdleScopeChecks.Register(runner);
         BootFailureChecks.Register(runner);
+        DrumPermissionChecks.Register(runner);
         FunctionalChecks.Register(runner);
         ResultChecks.Register(runner);
 
