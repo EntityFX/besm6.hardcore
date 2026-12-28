@@ -32,6 +32,7 @@ internal static class Program
         CoreChecks.Register(runner);
         AnxRetryChecks.Register(runner);
         InterruptAdmissionChecks.Register(runner);
+        IdleScopeChecks.Register(runner);
         BootFailureChecks.Register(runner);
         FunctionalChecks.Register(runner);
         ResultChecks.Register(runner);

@@ -109,9 +109,12 @@ public sealed class HardcoreMachine
     private const int DispatcherIdleCounter = 13;
 
     /// <summary>
-    /// Распознавание двух idle-циклов OS Dubna (эталон set cpu idle=2): точный
+    /// Распознавание двух idle-циклов диспетчера OS Dubna (эталон set cpu idle=2): точный
     /// диспетчерский VLM 04440(15) и обобщённый U1a/xta/arx/atx/aex цикл.
     /// Нужно, чтобы вызвать check_initial_setup и прыгнуть к ближайшему событию.
+    /// Обобщённый шаблон ускоряется только в проверяемом контексте диспетчера (ARCH-001):
+    /// в математическом режиме пользовательский конечный цикл не должен получать прыжок
+    /// по времени (250 ns на инструкцию, как у обычного исполнения).
     /// </summary>
     private bool TryGetNativeIdleTarget(out uint target, out ulong counter)
     {
@@ -126,6 +129,11 @@ public sealed class HardcoreMachine
             counter = Cpu.GetM(DispatcherIdleCounter);
             return true;
         }
+        // Обобщённый цикл диспетчера OS Dubna (media/os-dubna: 0x747A/0x747C) исполняется
+        // в режиме прерываний, с заблокированным остановом по арифметике и неактивным C;
+        // в математическом режиме и режиме экстракодов шаблон не ускоряется (ARCH-001).
+        if (supervisor.Mode != SupervisorMode.Interrupt ||
+            !supervisor.ArithmeticStopBlocked || Cpu.CActive) return false;
         if (Cpu.RightInstruction) return false;
         uint pc = Cpu.K;
         ulong word;
