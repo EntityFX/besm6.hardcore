@@ -188,10 +188,29 @@ public sealed class NativeDubnaBoot
         _io.StartTimer(timerPeriodTicks, includeSlowClock: true);
     }
 
+    /// <summary>
+    /// Кодирует строку для последовательной линии в KOI-7 и добавляет терминатор <c>0x0D</c>.
+    /// Символы <c>0x00–0x7F</c> передаются как есть (ASCII-совместимая часть KOI-7),
+    /// остальные переводятся через <c>NativeEncoding.UnicodeToKoi7</c>; непредставимые
+    /// символы заменяются на <c>'?'</c> (<c>0x3F</c>).
+    /// </summary>
+    public static byte[] EncodeSerialLine(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var bytes = new byte[text.Length + 1];
+        for (int i = 0; i < text.Length; i++)
+        {
+            int value = text[i];
+            int encoded = value <= 0x7F ? value : NativeEncoding.UnicodeToKoi7(value);
+            bytes[i] = encoded < 0 ? (byte)0x3F : (byte)encoded;
+        }
+        bytes[^1] = 0x0D;
+        return bytes;
+    }
+
     public void TypeLine(string text)
     {
-        var bytes = new List<byte>(Encoding.ASCII.GetBytes(text)) { 0x0D };
-        _io.ReceiveSerial(1, bytes.ToArray());
+        _io.ReceiveSerial(1, EncodeSerialLine(text));
     }
 
     public void TypeConsoleLine(string text, int channel = 0, ulong charTicks = 100_000)

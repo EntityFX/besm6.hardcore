@@ -37,6 +37,7 @@ internal static class Program
         DrumPermissionChecks.Register(runner);
         FunctionalChecks.Register(runner);
         ResultChecks.Register(runner);
+        SerialEncodingChecks.Register(runner);
 
         Console.WriteLine(fast
             ? "BESM-6 Hardcore checks (fast: slow native toolchain/Dhrystone deck checks skipped)"
