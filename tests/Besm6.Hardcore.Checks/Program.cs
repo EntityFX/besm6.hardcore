@@ -39,6 +39,7 @@ internal static class Program
         ResultChecks.Register(runner);
         SerialEncodingChecks.Register(runner);
         LimitZeroChecks.Register(runner);
+        CliErrorChecks.Register(runner);
         DiskReleaseChecks.Register(runner);
         ReentrantRunChecks.Register(runner);
         LastFaultChecks.Register(runner);

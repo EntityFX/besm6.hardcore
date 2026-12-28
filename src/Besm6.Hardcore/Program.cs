@@ -11,6 +11,13 @@ try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (IOE
 
 const string UsageLine = "Usage: Besm6.Hardcore <deck.dub> [--limit N] [--input FILE|-] [--no-card] [--printer-out FILE] [--media-dir DIR]";
 
+int FailUsage(string message)
+{
+    Console.Error.WriteLine(message);
+    Console.Error.WriteLine(UsageLine);
+    return 2;
+}
+
 string? jobPath = null;
 long? parsedLimit = null;
 bool noCard = false;
@@ -28,27 +35,34 @@ for (int i = 0; i < args.Length; i++)
     {
         noCard = true;
     }
-    else if (a == "--printer-out" && i + 1 < args.Length)
+    else if (a is "--printer-out" or "--media-dir" or "--input" or "--limit")
     {
-        printerOut = args[++i];
+        // Опция без значения — ошибка использования, а не позиционная колода.
+        if (i + 1 >= args.Length)
+            return FailUsage($"Missing value for {a}.");
+
+        string value = args[++i];
+        if (a == "--printer-out")
+            printerOut = value;
+        else if (a == "--media-dir")
+            mediaDir = value;
+        else if (a == "--input")
+            inputFile = value;
+        else if (long.TryParse(value, out long parsedLimitValue))
+            parsedLimit = parsedLimitValue;
+        else
+            return FailUsage($"Invalid --limit value: {value} (must be an integer >= 0; 0 means unlimited).");
     }
-    else if (a == "--media-dir" && i + 1 < args.Length)
+    else if (a.StartsWith("--limit=", StringComparison.Ordinal))
     {
-        mediaDir = args[++i];
-    }
-    else if (a == "--input" && i + 1 < args.Length)
-    {
-        inputFile = args[++i];
-    }
-    else if (a == "--limit" && i + 1 < args.Length &&
-        long.TryParse(args[++i], out long parsedLimitValue))
-    {
+        string value = a.Substring("--limit=".Length);
+        if (!long.TryParse(value, out long parsedLimitValue))
+            return FailUsage($"Invalid --limit value: {value} (must be an integer >= 0; 0 means unlimited).");
         parsedLimit = parsedLimitValue;
     }
-    else if (a.StartsWith("--limit=", StringComparison.Ordinal) &&
-             long.TryParse(a.Substring("--limit=".Length), out parsedLimitValue))
+    else if (a.StartsWith("-", StringComparison.Ordinal))
     {
-        parsedLimit = parsedLimitValue;
+        return FailUsage($"Unknown option: {a}.");
     }
     else if (jobPath == null)
     {
@@ -69,26 +83,27 @@ if (jobPath == null && !noCard)
     return 2;
 }
 
-Func<string?>? readInput = null;
-if (inputFile == "-")
-{
-    var stdinLines = new ConcurrentQueue<string>();
-    var reader = new Thread(() =>
-    {
-        string? line;
-        while ((line = Console.In.ReadLine()) != null) stdinLines.Enqueue(line);
-    }) { IsBackground = true };
-    reader.Start();
-    readInput = () => stdinLines.TryDequeue(out string? line) ? line : null;
-}
-else if (!string.IsNullOrWhiteSpace(inputFile))
-{
-    var queue = new Queue<string>(File.ReadAllLines(inputFile));
-    readInput = () => queue.Count > 0 ? queue.Dequeue() : null;
-}
-
 try
 {
+    Func<string?>? readInput = null;
+    if (inputFile == "-")
+    {
+        var stdinLines = new ConcurrentQueue<string>();
+        var reader = new Thread(() =>
+        {
+            string? line;
+            while ((line = Console.In.ReadLine()) != null) stdinLines.Enqueue(line);
+        }) { IsBackground = true };
+        reader.Start();
+        readInput = () => stdinLines.TryDequeue(out string? line) ? line : null;
+    }
+    else if (!string.IsNullOrWhiteSpace(inputFile))
+    {
+        // Чтение --input внутри общего try: отсутствующий файл — чистая ошибка (stderr, код 1).
+        var queue = new Queue<string>(File.ReadAllLines(inputFile));
+        readInput = () => queue.Count > 0 ? queue.Dequeue() : null;
+    }
+
     var machine = HardcoreMachine.CreateNativeOs();
     var loader = new DubnaLoader(machine);
     var result = loader.RunNativeOs(jobPath, noCard, parsedLimit, mediaDir, readInputLine: readInput);
