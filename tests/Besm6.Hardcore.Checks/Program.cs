@@ -38,6 +38,7 @@ internal static class Program
         FunctionalChecks.Register(runner);
         ResultChecks.Register(runner);
         SerialEncodingChecks.Register(runner);
+        LimitZeroChecks.Register(runner);
 
         Console.WriteLine(fast
             ? "BESM-6 Hardcore checks (fast: slow native toolchain/Dhrystone deck checks skipped)"

@@ -9,6 +9,8 @@ using Besm6.Hardcore.Machine;
 
 try { Console.OutputEncoding = new System.Text.UTF8Encoding(false); } catch (IOException) { }
 
+const string UsageLine = "Usage: Besm6.Hardcore <deck.dub> [--limit N] [--input FILE|-] [--no-card] [--printer-out FILE] [--media-dir DIR]";
+
 string? jobPath = null;
 long? parsedLimit = null;
 bool noCard = false;
@@ -54,9 +56,16 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
+if (parsedLimit < 0)
+{
+    Console.Error.WriteLine($"Invalid --limit value: {parsedLimit} (must be >= 0; 0 means unlimited).");
+    Console.Error.WriteLine(UsageLine);
+    return 2;
+}
+
 if (jobPath == null && !noCard)
 {
-    Console.Error.WriteLine("Usage: Besm6.Hardcore <deck.dub> [--limit N] [--input FILE|-] [--no-card] [--printer-out FILE] [--media-dir DIR]");
+    Console.Error.WriteLine(UsageLine);
     return 2;
 }
 
@@ -80,10 +89,9 @@ else if (!string.IsNullOrWhiteSpace(inputFile))
 
 try
 {
-    long budget = parsedLimit ?? NativeOsBootSession.DefaultInstructionBudget;
     var machine = HardcoreMachine.CreateNativeOs();
     var loader = new DubnaLoader(machine);
-    var result = loader.RunNativeOs(jobPath, noCard, budget, mediaDir, readInputLine: readInput);
+    var result = loader.RunNativeOs(jobPath, noCard, parsedLimit, mediaDir, readInputLine: readInput);
     var session = loader.NativeSession;
     if (session is not null)
     {

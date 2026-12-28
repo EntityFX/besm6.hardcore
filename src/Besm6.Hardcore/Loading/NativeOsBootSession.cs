@@ -28,11 +28,14 @@ public sealed record NativeOsProgress(NativeOsPhase Phase, long Instructions, st
 /// <summary>Минимальные опции нативного сеанса OS Dubna (без DISPAK/лент).</summary>
 public sealed class NativeOsOptions
 {
+    public const long DefaultCardJobTimeoutInstructions = 300_000_000;
+
     public bool Drum25 { get; init; } = true;
     public int PrinterUnits { get; init; } = 2;
     public ulong TimerPeriodTicks { get; init; } = 32_000;
     public ulong SerialPeriodTicks { get; init; } = 26_664;
-    public long InstructionBudget { get; init; } = 300_000_000;
+    /// <summary>Бюджет инструкций фазы оператора: 0 — без ограничения, &gt;0 — лимит.</summary>
+    public long InstructionBudget { get; init; } = NativeOsBootSession.DefaultInstructionBudget;
     public long ChunkInstructions { get; init; } = 10_000;
     public bool? RunCardJob { get; init; }
     public string? MediaDirectory { get; init; }
@@ -41,7 +44,7 @@ public sealed class NativeOsOptions
     public int DeckUnit { get; init; }
     public long ResponseTimeoutInstructions { get; init; } = 5_000_000;
     public long PlannerTimeoutInstructions { get; init; } = 500_000_000;
-    public long CardJobTimeoutInstructions { get; init; } = 300_000_000;
+    public long CardJobTimeoutInstructions { get; init; } = DefaultCardJobTimeoutInstructions;
     public string DateLine { get; init; } = "040489D";
     public string PrinterReadyLine { get; init; } = "A1P";
     public string CardJobLine { get; init; } = "01В";
@@ -225,13 +228,29 @@ public sealed class NativeOsBootSession
         return _steps;
     }
 
-    public LoadResult RunOperator(long instructionBudget = 0, Action<NativeOsProgress>? progress = null)
+    /// <summary>
+    /// Выполняет фазу оператора, диалог с планировщиком и (при наличии дека) карточное задание.
+    /// Контракт <paramref name="instructionBudget"/>: -1 (по умолчанию) — взять
+    /// <see cref="NativeOsOptions.InstructionBudget"/>; 0 — без ограничения по числу инструкций
+    /// (сессия завершается по своим событиям и таймаутам опций); &gt;0 — ровно указанный бюджет;
+    /// прочие отрицательные значения — <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
+    public LoadResult RunOperator(long instructionBudget = -1, Action<NativeOsProgress>? progress = null)
     {
         if (!_prepared) throw new InvalidOperationException("Prepare() must run before the operator phase.");
         if (_phase == NativeOsPhase.Failed)
             return new LoadResult(RunExitCode.Error, Instructions, Machine.Cpu.K, 0, _error ?? "Native OS session has failed.");
-        long budget = instructionBudget > 0 ? instructionBudget : _options.InstructionBudget;
-        if (budget <= 0) budget = DefaultInstructionBudget;
+        long budget = instructionBudget switch
+        {
+            -1 => _options.InstructionBudget,
+            >= 0 => instructionBudget,
+            _ => throw new ArgumentOutOfRangeException(nameof(instructionBudget), instructionBudget,
+                "Instruction budget must be -1 (use NativeOsOptions.InstructionBudget), 0 (unlimited) or positive."),
+        };
+        if (budget < 0)
+            throw new ArgumentOutOfRangeException(nameof(NativeOsOptions.InstructionBudget), budget,
+                "NativeOsOptions.InstructionBudget must be 0 (unlimited) or positive.");
+        bool unlimited = budget == 0;
         long startTotal = _operatorInstructions;
         long total = startTotal;
         long sentAt = total;
@@ -239,9 +258,11 @@ public sealed class NativeOsBootSession
         var last = new LoadResult(RunExitCode.LimitExceeded, 0, Machine.Cpu.K, 0, null);
         _phase = NativeOsPhase.Operator;
 
-        while (total - startTotal < budget)
+        while (unlimited || total - startTotal < budget)
         {
-            long chunk = Math.Min(_options.ChunkInstructions, budget - (total - startTotal));
+            long chunk = unlimited
+                ? _options.ChunkInstructions
+                : Math.Min(_options.ChunkInstructions, budget - (total - startTotal));
             var chunkResult = RunChunk(chunk);
             total += chunkResult.Executed;
             _operatorInstructions = total;
@@ -267,7 +288,7 @@ public sealed class NativeOsBootSession
             progress?.Invoke(new(_phase, Instructions, StateName()));
         }
 
-        if (_phase is not (NativeOsPhase.Failed or NativeOsPhase.Completed or NativeOsPhase.Planner))
+        if (!unlimited && _phase is not (NativeOsPhase.Failed or NativeOsPhase.Completed or NativeOsPhase.Planner))
             _phase = total - startTotal >= budget ? NativeOsPhase.Completed : _phase;
         return last;
     }
