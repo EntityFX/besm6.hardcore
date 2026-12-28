@@ -154,6 +154,9 @@ public static class MinimalAssembler
 
         public void CollectLabels(IEnumerable<string> lines)
         {
+            // Pass 1 uses the same emission rule as pass 2 (AssembleProgram): a line that
+            // produces no word (empty line, label-only line, END directive) does not advance
+            // the address, so a label always points at the next emitted word.
             int addr = BaseAddress;
             foreach (var raw in lines)
             {
@@ -161,7 +164,7 @@ public static class MinimalAssembler
                 if (lexed.Label is { Length: > 0 })
                     _labels[lexed.Label] = addr;
 
-                if (!lexed.IsEndDirective)
+                if (!lexed.IsEmpty && !lexed.IsEndDirective)
                     addr++;
             }
         }

@@ -332,6 +332,40 @@ internal static class CoreChecks
             Check.Equal(Opcode.Stop, InstructionCodec.DecodeHalf((uint)asm.Words[0]).Opcode, "right instruction opcode");
         });
 
+        runner.Add("MinimalAssembler: blank line does not shift label addresses", () =>
+        {
+            AssemblyResult asm = MinimalAssembler.AssembleProgram(new[]
+            {
+                "        xta FIRST, stop",
+                "",
+                "FIRST:  40500000, 00000000"
+            }, 512);
+
+            Check.Equal(2, asm.Words.Count, "word count");
+            Check.Equal(513, asm.Labels["FIRST"], "label FIRST address");
+            DecodedInstruction first = InstructionCodec.DecodeHalf((uint)(asm.Words[0] >> 24));
+            Check.Equal(Opcode.Xta, first.Opcode, "first instruction opcode");
+            Check.Equal((ushort)513, first.Address, "first instruction target");
+        });
+
+        runner.Add("MinimalAssembler: label-only line points at next emitted word", () =>
+        {
+            AssemblyResult asm = MinimalAssembler.AssembleProgram(new[]
+            {
+                "LBL:",
+                "        xta LBL, stop",
+                "        stop"
+            }, 512);
+
+            Check.Equal(2, asm.Words.Count, "word count");
+            Check.Equal(512, asm.Labels["LBL"], "label-only line address");
+            DecodedInstruction first = InstructionCodec.DecodeHalf((uint)(asm.Words[0] >> 24));
+            Check.Equal(Opcode.Xta, first.Opcode, "first instruction opcode");
+            Check.Equal((ushort)512, first.Address, "first instruction target");
+            Check.Equal(Opcode.Stop, InstructionCodec.DecodeHalf((uint)asm.Words[0]).Opcode, "first word right opcode");
+            Check.Equal(Opcode.Stop, InstructionCodec.DecodeHalf((uint)asm.Words[1]).Opcode, "second word at 513");
+        });
+
         runner.Add("MinimalAssembler: instruction round-trip", () =>
         {
             ulong word = MinimalAssembler.AssembleWord("a+x 0123(5), vlm 0123");
