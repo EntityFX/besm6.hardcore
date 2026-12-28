@@ -187,7 +187,8 @@ public sealed class SupervisorControl : ISupervisorControl
 
     public void EnterExternal()
     {
-        if (Io is { PendingPeripheralInterrupt: true }) Io.LatchPeripheralInterrupt();
+        // Сводка периферийного запроса (бит 37) уже выставлена в главном регистре
+        // до проверки допуска (TO-8 ч. IX §§6.24, 6.33), см. SupervisorIoController.
         TraceEntry("external", 0);
         _special[23] = CaptureStatusAndSupervisor() |
             (_state.CActive ? SavedAddressModification : 0);

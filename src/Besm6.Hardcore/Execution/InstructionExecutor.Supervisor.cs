@@ -10,7 +10,7 @@ internal sealed partial class InstructionExecutor
     {
         var supervisor = _supervisor!;
         if (supervisor.Io is { } io &&
-            (io.PendingExternalInterrupts != 0 || io.PendingPeripheralInterrupt) &&
+            io.PendingExternalInterrupts != 0 &&
             !_state.IsRightHalf &&
             (supervisor.Status.Flags & ControlUnitFlags.ExternalInterruptsBlocked) == 0 &&
             supervisor.AcceptsExternalInterrupt)

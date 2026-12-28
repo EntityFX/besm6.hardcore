@@ -76,7 +76,19 @@ public sealed partial class SupervisorIoController : ISupervisorIo
     public int CompletedHeaderReads { get; private set; }
     public int CompletedDrumTransfers { get; private set; }
     public ulong ExternalInterruptMask { get; private set; }
-    public ulong PendingExternalInterrupts => _interrupts & ExternalInterruptMask;
+
+    /// <summary>
+    /// Главный регистр запросов с периферийной сводкой (TO-8 ч. IX §§6.24, 6.33;
+    /// SIMH besm6_cpu.c: <c>if (PRP &amp; MPRP) GRP |= GRP_SLAVE</c>): включённый
+    /// периферийный запрос (PRP &amp; MPRP != 0) сразу выставляет бит 37 главного
+    /// регистра и виден в регистре 31. Главная маска (регистр 30) управляет только
+    /// доставкой, поэтому снятие или маскирование источника убирает бит.
+    /// </summary>
+    private ulong InterruptRegister => (_peripheral & _peripheralMask) != 0
+        ? _interrupts | PeripheralInterrupt
+        : _interrupts;
+
+    public ulong PendingExternalInterrupts => InterruptRegister & ExternalInterruptMask;
     public uint PeripheralInterrupts => _peripheral;
     public uint PeripheralInterruptMask => _peripheralMask;
     public bool PendingPeripheralInterrupt => (_peripheral & _peripheralMask) != 0;
@@ -94,7 +106,7 @@ public sealed partial class SupervisorIoController : ISupervisorIo
     }
 
     public Word48 ReadRegister(uint register) => register is 31 or 159
-        ? new(_interrupts)
+        ? new(InterruptRegister)
         : throw new NotSupportedException($"Unsupported supervisor register read: {register}.");
 
     public void WriteRegister(uint register, Word48 value)
@@ -110,6 +122,12 @@ public sealed partial class SupervisorIoController : ISupervisorIo
 
     public void RaiseInterrupts(ulong bits) => _interrupts |= bits & Word48.Mask48;
 
+    /// <summary>
+    /// Явно защёлкивает сводку периферийного запроса в главном регистре. В модели
+    /// SIMH (<c>if (PRP &amp; MPRP) GRP |= GRP_SLAVE</c>) сводка включённого запроса уже
+    /// видна через <see cref="InterruptRegister"/>, поэтому метод идемпотентен и
+    /// сохраняется для контракта <see cref="ISupervisorIo"/>.
+    /// </summary>
     public void LatchPeripheralInterrupt()
     {
         if ((_peripheral & _peripheralMask) != 0) _interrupts |= PeripheralInterrupt;
