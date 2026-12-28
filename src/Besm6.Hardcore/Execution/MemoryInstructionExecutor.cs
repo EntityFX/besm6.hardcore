@@ -276,7 +276,22 @@ internal sealed class MemoryInstructionExecutor
 
     private InstructionOutcome ExecuteAnx(ref ExecutionFrame frame)
     {
-        FinishAnx(ref frame, MemLoad(BeginAnx(ref frame)));
+        // ТО БЭСМ-6, ч. IX, §§6.17, 6.19: после отказа защиты операнда
+        // допустим повтор с исходными A/Y. Операнд читается до сдвига и
+        // выборки бита, чтобы отказ не менял A/Y (DEF-006).
+        ulong word = MemLoad(BeginLoad(ref frame));
+        if (frame.A != 0)
+        {
+            int bit = ProcessorBitOperations.Besm6HighestBit(frame.A);
+            _alu.Shift(48 - bit);
+            frame.Y = _state.Y.Value;
+            frame.A = (ulong)bit;
+        }
+        else
+        {
+            frame.Y = 0;
+        }
+        FinishAnx(ref frame, word);
         return InstructionOutcome.Continue;
     }
 
@@ -323,23 +338,6 @@ internal sealed class MemoryInstructionExecutor
         _state.M[Constants.StackReg] =
             Constants.NormalizeAddress(_state.M[Constants.StackReg] + 1);
         return BeginStore(ref frame);
-    }
-
-    private uint BeginAnx(ref ExecutionFrame frame)
-    {
-        uint address = BeginLoad(ref frame);
-        if (frame.A != 0)
-        {
-            int bit = ProcessorBitOperations.Besm6HighestBit(frame.A);
-            _alu.Shift(48 - bit);
-            frame.Y = _state.Y.Value;
-            frame.A = (ulong)bit;
-        }
-        else
-        {
-            frame.Y = 0;
-        }
-        return address;
     }
 
     private void FinishCyclic(ref ExecutionFrame frame, ulong word, bool count)

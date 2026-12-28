@@ -30,6 +30,7 @@ internal static class Program
 
         var runner = new CheckRunner();
         CoreChecks.Register(runner);
+        AnxRetryChecks.Register(runner);
         FunctionalChecks.Register(runner);
         ResultChecks.Register(runner);
 
