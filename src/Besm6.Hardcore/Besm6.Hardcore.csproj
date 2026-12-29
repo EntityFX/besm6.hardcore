@@ -13,4 +13,8 @@
     <SuppressNETCoreSdkPreviewMessage>true</SuppressNETCoreSdkPreviewMessage>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Besm6.Hardcore.Checks" />
+  </ItemGroup>
+
 </Project>

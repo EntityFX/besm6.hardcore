@@ -30,6 +30,7 @@ internal static class Program
 
         var runner = new CheckRunner();
         CoreChecks.Register(runner);
+        OpcodeClassificationChecks.Register(runner);
         AnxRetryChecks.Register(runner);
         InterruptAdmissionChecks.Register(runner);
         IdleScopeChecks.Register(runner);
